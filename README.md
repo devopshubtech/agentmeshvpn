@@ -12,7 +12,7 @@ Use your computer's internet on your phone, from anywhere: a self-hosted exit no
 > | 🍎 **macOS agent, Intel** | **[agentmesh-agent_0.6.3_darwin_amd64.tar.gz](https://github.com/devopshubtech/AgentMesh/releases/download/v0.6.3/agentmesh-agent_0.6.3_darwin_amd64.tar.gz)** |
 > | 🪟 **Windows agent (x64)** | **[agentmesh-agent_0.6.3_windows_amd64.zip](https://github.com/devopshubtech/AgentMesh/releases/download/v0.6.3/agentmesh-agent_0.6.3_windows_amd64.zip)** |
 > | 🐧 **Linux agent (.deb x64)** | **[agentmesh-agent_0.6.3_amd64.deb](https://github.com/devopshubtech/AgentMesh/releases/download/v0.6.3/agentmesh-agent_0.6.3_amd64.deb)** |
-> | 🖥️ **Server for Mac mini (native, Apple Silicon)** | **[agentmesh-server_0.7.0_macos_arm64.tar.gz](https://github.com/devopshubtech/AgentMesh/releases/download/v0.7.0/agentmesh-server_0.7.0_macos_arm64.tar.gz)** · Intel: [agentmesh-server_0.7.0_macos_amd64.tar.gz](https://github.com/devopshubtech/AgentMesh/releases/download/v0.7.0/agentmesh-server_0.7.0_macos_amd64.tar.gz) · see [Run the server on a Mac mini](#run-the-server-on-a-mac-mini) |
+> | 🖥️ **Server for MacBook (native, Apple Silicon)** | **[agentmesh-server_0.7.0_macos_arm64.tar.gz](https://github.com/devopshubtech/AgentMesh/releases/download/v0.7.0/agentmesh-server_0.7.0_macos_arm64.tar.gz)** · Intel: [agentmesh-server_0.7.0_macos_amd64.tar.gz](https://github.com/devopshubtech/AgentMesh/releases/download/v0.7.0/agentmesh-server_0.7.0_macos_amd64.tar.gz) · see [Run the server on a MacBook](#run-the-server-on-a-macbook) |
 >
 > See [all downloads](#downloads) for ARM, `.rpm`, Raspberry Pi and one-line installers. Every release: [Releases page](https://github.com/devopshubtech/AgentMesh/releases/latest).
 >
@@ -20,9 +20,9 @@ Use your computer's internet on your phone, from anywhere: a self-hosted exit no
 > **Android install:** open the APK link on the phone and allow "Install unknown apps" when asked.
 > **Need help?** Report a problem or ask a question on the [Issues page](https://github.com/devopshubtech/AgentMesh/issues).
 
-## 🖥️ Run the server on a Mac mini
+## 🖥️ Run the server on a MacBook
 
-Native install, no Docker: the AgentMesh server, NATS, a Caddy web front and cloudflared run as launchd services that start at boot. The database is an external Postgres, for example Neon from Vercel.
+Works on any Mac: a MacBook or a Mac mini. Native install, no Docker: the AgentMesh server, NATS, a Caddy web front and cloudflared run as launchd services that start at boot. The database is an external Postgres, for example Neon from Vercel.
 
 ```bash
 # Apple Silicon (M1–M4); use _macos_amd64 on an Intel Mac
@@ -31,11 +31,11 @@ tar -xzf agentmesh-server_0.7.0_macos_arm64.tar.gz && cd agentmesh-server
 sudo ./install.sh --prefix /full/path/where/you/want/it
 ```
 
-### Upgrade an existing Mac mini install (for example 0.6.x to 0.7.0)
+### Upgrade an existing MacBook install (for example 0.6.x to 0.7.0)
 
 Phones on the 0.7 apps need server 0.7: older servers answer `route not found` / `unknown field "client_id"` because they lack the approval, limits and failover routes.
 
-1. Copy the new package to the Mac mini and unpack it **inside the install folder** (example folder: `/usr/local/.app/.svc/.agent`):
+1. Copy the new package to the Mac and unpack it **inside the install folder** (example folder: `/usr/local/.app/.svc/.agent`):
    ```bash
    cd /usr/local/.app/.svc/.agent
    sudo curl -fLO https://github.com/devopshubtech/AgentMesh/releases/download/v0.7.0/agentmesh-server_0.7.0_macos_arm64.tar.gz
@@ -50,7 +50,7 @@ Phones on the 0.7 apps need server 0.7: older servers answer `route not found` /
 3. Answer **N** to "Change the dashboard admin login?". The database URL, keys, TLS certificates, tunnel and settings are kept; migrations run automatically and the services restart.
 4. An older single exit agent from the previous install (if any) keeps running as one extra node; it is harmless. Remove it with `sudo agentmesh-agent uninstall` if you don't want it.
 5. The installer also creates **4 exit nodes** (`<name>-exit-1` to `-4`) if they are missing, so the Servers tab in the admin app should show "Exit nodes: 4 of 4 online" within a minute.
-6. Check: `curl -s https://<your-address>/v1/access` must answer **401** (route exists, login needed), not 404, and `curl -s http://127.0.0.1:18080/readyz` must succeed on the Mac mini.
+6. Check: `curl -s https://<your-address>/v1/access` must answer **401** (route exists, login needed), not 404, and `curl -s http://127.0.0.1:18080/readyz` must succeed on the Mac.
 7. Phones: use a fresh QR code or the new Android app; the new app finds the server again after an address change.
 
 Layout under the install folder (example `/usr/local/.app/.svc/.agent/`):
@@ -125,8 +125,8 @@ Every file is attached to this repo's **[Releases](https://github.com/devopshubt
 | Platform | Download (app and server v0.7.0, agents v0.6.3) |
 |---|---|
 | **Android app** (control + exit node) | [agentmesh-control.apk](https://github.com/devopshubtech/AgentMesh/releases/latest/download/agentmesh-control.apk) |
-| Mac mini server (native), Apple Silicon | [agentmesh-server_0.7.0_macos_arm64.tar.gz](https://github.com/devopshubtech/AgentMesh/releases/download/v0.7.0/agentmesh-server_0.7.0_macos_arm64.tar.gz) |
-| Mac mini server (native), Intel | [agentmesh-server_0.7.0_macos_amd64.tar.gz](https://github.com/devopshubtech/AgentMesh/releases/download/v0.7.0/agentmesh-server_0.7.0_macos_amd64.tar.gz) |
+| MacBook server (native), Apple Silicon | [agentmesh-server_0.7.0_macos_arm64.tar.gz](https://github.com/devopshubtech/AgentMesh/releases/download/v0.7.0/agentmesh-server_0.7.0_macos_arm64.tar.gz) |
+| MacBook server (native), Intel | [agentmesh-server_0.7.0_macos_amd64.tar.gz](https://github.com/devopshubtech/AgentMesh/releases/download/v0.7.0/agentmesh-server_0.7.0_macos_amd64.tar.gz) |
 | Windows x64 | [agentmesh-agent_0.6.3_windows_amd64.zip](https://github.com/devopshubtech/AgentMesh/releases/download/v0.6.3/agentmesh-agent_0.6.3_windows_amd64.zip) |
 | Windows ARM64 | [agentmesh-agent_0.6.3_windows_arm64.zip](https://github.com/devopshubtech/AgentMesh/releases/download/v0.6.3/agentmesh-agent_0.6.3_windows_arm64.zip) |
 | macOS Apple Silicon | [agentmesh-agent_0.6.3_darwin_arm64.tar.gz](https://github.com/devopshubtech/AgentMesh/releases/download/v0.6.3/agentmesh-agent_0.6.3_darwin_arm64.tar.gz) |
