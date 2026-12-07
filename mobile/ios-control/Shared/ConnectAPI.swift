@@ -14,7 +14,7 @@ struct ApprovalPending: Error {}
 
 /// Opens sessions with a connect key (no login) and exchanges pairing codes.
 /// Same protocol as the Android app (ConnectApi.kt). If the saved address stops
-/// answering (the free tunnel restarted with a new address), the current
+/// answering (the server moved to another address), the current
 /// address is looked up via the rendezvous URL and saved.
 final class ConnectAPI {
     private let store: ProfileStore

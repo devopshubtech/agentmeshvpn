@@ -1,26 +1,26 @@
 # Starts the whole local AgentMesh stack for remote (mobile-data) use:
-#   server + dashboard + public Cloudflare tunnel + Docker exit node.
+#   server + dashboard + Docker exit node.
 #
-# The free tunnel gets a new address on every restart. So that phone connect
-# links (QR codes) keep working without a domain, this script publishes the
-# current address to a private GitHub gist ("rendezvous"); the Android app
-# looks it up there whenever the old address stops answering.
+# Public access uses your own domain, which you manage yourself: point it at
+# this computer's port 13443 (DNS + router port forward, or your own reverse
+# proxy / tunnel) and set it in infrastructure\docker\.env:
+#   AM_PUBLIC_GATEWAY_URL=https://vpn.example.com
+# Without it phones can connect on this network only.
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\start-agentmesh.ps1
 #
 # Optional settings in infrastructure\docker\.env:
-#   AM_RENDEZVOUS_GITHUB_TOKEN  GitHub token (gist scope) for the rendezvous gist;
+#   AM_RENDEZVOUS_GITHUB_TOKEN  GitHub token (gist scope) for the rendezvous gist,
+#                               which lets typed 6-digit codes find this server;
 #                               needed when run by the watchdog task, where Git
 #                               Credential Manager cannot show its sign-in window
-#   AM_TELEGRAM_BOT_TOKEN, AM_TELEGRAM_CHAT_ID
-#                               send the new address to Telegram when it changes
 #
 # "Continue", not "Stop": docker writes progress to stderr, and when the output is
 # redirected (the watchdog task logs to a file) Windows PowerShell 5.1 turns that
 # into a terminating error. Failures are checked via $LASTEXITCODE instead.
 $ErrorActionPreference = "Continue"
 $root = Split-Path -Parent $PSScriptRoot
-$compose = @("-f", (Join-Path $root "infrastructure\docker\docker-compose.yml"), "--profile", "public", "--profile", "exit")
+$compose = @("-f", (Join-Path $root "infrastructure\docker\docker-compose.yml"), "--profile", "exit")
 $envFile = Join-Path $root "infrastructure\docker\.env"
 
 function Get-EnvValue($name) {
@@ -48,38 +48,20 @@ if ($LASTEXITCODE -ne 0) {
 Write-Host "Starting AgentMesh services..."
 docker compose @compose up -d --wait postgres nats control-api agent-gateway worker dashboard 2>&1 | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "AgentMesh services did not start; check: docker compose ps" }
-docker compose @compose up -d tunnel exit-agent 2>&1 | Out-Null
+# --remove-orphans also stops the Cloudflare tunnel container of older versions.
+docker compose @compose up -d --remove-orphans exit-agent 2>&1 | Out-Null
 
-# 3. Current public URL. Free quick tunnels can be dropped by Cloudflare
-#    (e.g. after the PC slept); then cloudflared keeps retrying a dead address,
-#    so check it from the outside and recreate the tunnel when it is gone.
-function Get-TunnelUrl {
-    for ($i = 0; $i -lt 60; $i++) {
-        $u = docker compose @compose logs --no-log-prefix tunnel 2>&1 |
-            Select-String -Pattern "https://[a-z0-9-]+\.trycloudflare\.com" |
-            ForEach-Object { $_.Matches[0].Value } | Select-Object -Last 1
-        if ($u) { return $u }
-        Start-Sleep 1
-    }
-    return $null
-}
-function Test-PublicUrl($u) {
-    for ($i = 0; $i -lt 10; $i++) {
-        try { if ((Invoke-WebRequest -ErrorAction Stop -UseBasicParsing "$u/agentmesh-ca.pem" -TimeoutSec 8).StatusCode -eq 200) { return $true } } catch { }
-        Start-Sleep 3
-    }
-    return $false
-}
-$url = Get-TunnelUrl
-if (-not $url -or -not (Test-PublicUrl $url)) {
-    Write-Host "Public tunnel is not reachable; creating a new one..."
-    docker compose @compose up -d --force-recreate tunnel 2>&1 | Out-Null
-    Start-Sleep 5
-    $url = Get-TunnelUrl
-    if (-not $url -or -not (Test-PublicUrl $url)) { throw "Tunnel did not come up; check: docker compose logs tunnel" }
+# 3. Public URL: your own domain from .env (nothing is started for it here).
+$url = (Get-EnvValue "AM_PUBLIC_GATEWAY_URL").Trim("'", '"').TrimEnd("/")
+$hasDomain = $url -like "https://*" -and $url -notmatch "trycloudflare\.com|//localhost[:/]|//localhost$|//127\.0\.0\.1|//(10|192\.168|172\.(1[6-9]|2\d|3[01]))\."
+if (-not $hasDomain) {
+    Write-Warning "No public domain set: phones can connect on this network only. Point your domain at this computer's port 13443 and set AM_PUBLIC_GATEWAY_URL=https://your.domain in $envFile."
+} else {
+    try { Invoke-WebRequest -ErrorAction Stop -UseBasicParsing "$url/agentmesh-ca.pem" -TimeoutSec 10 | Out-Null }
+    catch { Write-Warning "$url does not answer yet; check that your domain points at this computer's port 13443." }
 }
 
-# 4. Rendezvous gist (private) with the current address
+# 4. Rendezvous gist (private) with the public address, for typed 6-digit codes
 $gistId = Get-EnvValue "AM_RENDEZVOUS_GIST_ID"
 $token = Get-EnvValue "AM_RENDEZVOUS_GITHUB_TOKEN"
 if (-not $token) { try {
@@ -99,7 +81,7 @@ if (-not $token) { try {
     Remove-Item $credIn -ErrorAction SilentlyContinue
     $token = (($out | Where-Object { $_ -like "password=*" }) -replace "^password=", "") | Select-Object -First 1
 } catch { $token = "" } }
-if ($token) {
+if ($token -and $hasDomain) {
     $h = @{ Authorization = "Bearer $token"; Accept = "application/vnd.github+json" }
     $content = @{ url = $url; updated = (Get-Date).ToUniversalTime().ToString("o") } | ConvertTo-Json -Compress
     $body = @{ description = "AgentMesh current server address (updated by start-agentmesh.ps1)"; public = $false
@@ -121,26 +103,7 @@ if ($token) {
         # The API URL always returns the latest content (the raw URL is cached ~5 min).
         Set-EnvValue "AM_RENDEZVOUS_URL" "https://api.github.com/gists/$($g.id)"
     } catch { Write-Warning "Could not update the rendezvous gist: $($_.Exception.Message)" }
-} else { Write-Warning "No GitHub credential found; connect links will need re-sharing after restarts." }
-
-# 5. Point the server at the current address (control-api is only recreated if its settings changed)
-if ((Get-EnvValue "AM_PUBLIC_GATEWAY_URL") -ne $url) { Set-EnvValue "AM_PUBLIC_GATEWAY_URL" $url }
-docker compose @compose up -d --wait control-api agent-gateway 2>&1 | Out-Null
-
-# 5b. Telegram: send the address when it has changed since the last message
-$tgToken = Get-EnvValue "AM_TELEGRAM_BOT_TOKEN"
-$tgChat = Get-EnvValue "AM_TELEGRAM_CHAT_ID"
-if ($tgToken -and $tgChat -and (Get-EnvValue "AM_TELEGRAM_LAST_URL") -ne $url) {
-    $text = "AgentMesh server address ($env:COMPUTERNAME):`n$url"
-    $dash = Get-EnvValue "AM_DASHBOARD_URL"
-    if ($dash) { $text += "`nDashboard: $dash" }
-    try {
-        Invoke-RestMethod -ErrorAction Stop -Method Post "https://api.telegram.org/bot$tgToken/sendMessage" `
-            -Body @{ chat_id = $tgChat; text = $text; disable_web_page_preview = "true" } | Out-Null
-        Set-EnvValue "AM_TELEGRAM_LAST_URL" $url
-        Write-Host "Sent the address to Telegram."
-    } catch { Write-Warning "Could not send the Telegram message: $($_.Exception.Message)" }
-}
+} elseif ($hasDomain) { Write-Warning "No GitHub credential found; typed 6-digit codes will not find this server (QR codes still work)." }
 
 # 6. This computer's own agent (shows it online in the dashboard). Runs from
 #    the dev state dir when it was enrolled that way and no service is installed.
@@ -156,6 +119,6 @@ if (-not (Get-Service AgentMesh -ErrorAction SilentlyContinue) -and (Test-Path $
 
 Write-Host ""
 Write-Host "AgentMesh is running." -ForegroundColor Green
-Write-Host "  Public address : $url" -ForegroundColor Cyan
+Write-Host "  Public address : $(if ($hasDomain) { $url } else { 'not set (this network only)' })" -ForegroundColor Cyan
 Write-Host "  Dashboard      : http://localhost:13000  ->  'Connect a phone' shows the QR code"
 Write-Host "  Rendezvous     : $(Get-EnvValue 'AM_RENDEZVOUS_URL')"

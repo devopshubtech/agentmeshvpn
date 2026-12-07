@@ -22,7 +22,7 @@ Use your computer's internet on your phone, from anywhere: a self-hosted exit no
 
 ## 🖥️ Run the server on a MacBook
 
-Works on any Mac: a MacBook or a Mac mini. Native install, no Docker: the AgentMesh server, NATS, a Caddy web front and cloudflared run as launchd services that start at boot. The database is an external Postgres, for example Neon from Vercel.
+Works on any Mac: a MacBook or a Mac mini. Native install, no Docker: the AgentMesh server, NATS, and a Caddy web front run as launchd services that start at boot. The database is an external Postgres, for example Neon from Vercel.
 
 ```bash
 # Apple Silicon (M1–M4); use _macos_amd64 on an Intel Mac
@@ -47,11 +47,11 @@ Phones on the 0.7 apps need server 0.7: older servers answer `route not found` /
    sudo ./install.sh --prefix /usr/local/.app/.svc/.agent
    ```
    There is no default folder, so it is always your choice; without `--prefix` it asks.
-3. Answer **N** to "Change the dashboard admin login?". The database URL, keys, TLS certificates, tunnel and settings are kept; migrations run automatically and the services restart.
+3. Answer **N** to "Change the dashboard admin login?". The database URL, keys, TLS certificates and settings are kept (a Cloudflare tunnel from an older version is stopped and removed; add `--public-url https://your.domain` once); migrations run automatically and the services restart.
 4. An older single exit agent from the previous install (if any) keeps running as one extra node; it is harmless. Remove it with `sudo agentmesh-agent uninstall` if you don't want it.
 5. The installer also creates **4 exit nodes** (`<name>-exit-1` to `-4`) if they are missing, so the Servers tab in the admin app should show "Exit nodes: 4 of 4 online" within a minute.
 6. Check: `curl -s https://<your-address>/v1/access` must answer **401** (route exists, login needed), not 404, and `curl -s http://127.0.0.1:18080/readyz` must succeed on the Mac.
-7. Phones: use a fresh QR code or the new Android app; the new app finds the server again after an address change.
+7. Phones: use a fresh QR code or the new Android app; the new app finds the server again if you move it to another domain.
 
 Layout under the install folder (example `/usr/local/.app/.svc/.agent/`):
 
@@ -66,12 +66,11 @@ Layout under the install folder (example `/usr/local/.app/.svc/.agent/`):
 | Web dashboard files | `<prefix>/web/` (a copy also ships in `agentmesh-server/web/`) |
 
 - **Exit nodes:** the installer creates **4 exit nodes** on the Mac (`<name>-exit-1` to `-4`, about 10 MB of memory each). If one goes offline, phones move to another online one on their own, with the same QR code. Re-running it re-registers any that are missing. `--exit-nodes N` adds more (never fewer than 4), `--reset-exit-nodes` registers them again.
-- **Just run `./install.sh`.** It asks only for the **database URL** and the dashboard **admin email and password**, then: installs the server, makes **this Mac the exit node** (phones use its internet, like the Windows setup), and gives it a free public `trycloudflare.com` URL that is kept current when it changes. Re-running it updates and offers to change the admin login (`--set-admin` goes straight there).
+- **Just run `./install.sh`.** It asks for the **database URL**, the dashboard **admin email and password** and your **public URL** (your own domain; Enter = this network only), then installs the server and makes **this Mac the exit node** (phones use its internet, like the Windows setup). Re-running it updates and offers to change the admin login (`--set-admin` goes straight there).
 - **Database:** use the **direct (unpooled)** connection string; the installer refuses a `-pooler` one. To skip the question, put `AM_DATABASE_URL=<url>` in a file named `agentmesh-db.env` next to `install.sh`. Never commit or publish that file; it is git-ignored.
-- **Public URL (permanent):** create a named tunnel in Cloudflare Zero Trust with a public hostname whose service is `https://localhost:13443` with *No TLS Verify*, then run `./install.sh --tunnel-token <token> --public-url https://api.example.com`.
-- **Public URL (free, changing):** `./install.sh --quick-tunnel --rendezvous-token <github-token>` uses a free `trycloudflare.com` address. It changes whenever the tunnel restarts, so the `com.agentmesh.publicurl` service keeps the server pointed at the live address and publishes it to the rendezvous gist that the Android app (6-digit codes, older QR codes) and the Vercel dashboard look up. The token needs only the **gist** scope; without it, phones must re-scan after every address change.
+- **Public URL (your own domain):** AgentMesh sets up no tunnel or DNS; you manage the domain. Point it at the Mac's port **13443** (DNS + router port forward, or your own reverse proxy / tunnel), then run `./install.sh --prefix <folder> --public-url https://vpn.example.com` (or put `AM_PUBLIC_URL=...` in `agentmesh-db.env`). The server's certificate includes that domain, so a direct port forward works; a proxy of yours in front can use its own certificate. Without a public URL, phones connect on the same network only.
+- **6-digit codes:** add `--rendezvous-token <github-token>` (gist scope only) once; the installer publishes your public URL to the rendezvous gist that the Android app (6-digit codes, older QR codes) and the Vercel dashboard look up. QR codes work without it.
 - **Use the Mac as an exit node too:** add `--agent-token am_enr_...` (from **Enrollment → New token**).
-- **Telegram:** add `--telegram-token <bot-token> --telegram-chat <chat-id> --dashboard-url https://<your-dashboard>` to get a message with the new address whenever it changes. On Windows, set `AM_TELEGRAM_BOT_TOKEN`, `AM_TELEGRAM_CHAT_ID` and `AM_DASHBOARD_URL` in `infrastructure/docker/.env`; the watchdog task (`scripts/install-autostart.ps1`) sends it.
 - **Update:** run the new package's `install.sh`; settings, keys and certificates in `<prefix>/etc` are kept; pass the same `--prefix` as the first install. **Remove:** `./install.sh --uninstall` (add `--purge` to delete settings too).
 - **Logs** are in `<prefix>/log/`. Restart a service with `sudo launchctl kickstart -k system/com.agentmesh.control-api`.
 - **Dashboard on Vercel:** set the Mac's public URL in [dashboard/vercel.json](dashboard/vercel.json); Vercel forwards `/v1/*` to it, so login cookies keep working.
@@ -92,7 +91,7 @@ Other details:
 - **Saved servers:** the app keeps them in a list; tap one to reconnect, or use **Edit** to rename it or change its address.
 - **Speed:** everything the phone downloads is *uploaded* by the computer, so the phone's speed is capped by the computer's **upload** speed (check it at speed.cloudflare.com), not by the phone's own connection. On a connection with 2 Mbit/s upload, video will be slow. Use an exit computer with good upload for full speed.
 - **Network changes:** when the phone switches between Wi-Fi and mobile data, or the link to the computer drops, the app reconnects in the background. The VPN stays on, so apps don't lose their network.
-- **Address changes:** the public address changes whenever the free tunnel restarts. The start script publishes the current address to a private GitHub gist, and the app looks it up automatically, so **old QR codes keep working**.
+- **Public address:** set your own domain as `AM_PUBLIC_GATEWAY_URL` in `infrastructure/docker/.env` and point it at this computer's port 13443; you manage the domain. The start script publishes it to a private GitHub gist, so typed 6-digit codes find the server and **old QR codes keep working** if you move to another domain.
 
 A cross-platform device management and secure remote-access platform. You install a lightweight **agent** on each device. The agent dials **out** to a Go **control plane**, so the device never needs an inbound port. You manage the fleet from a **web dashboard** or the **Android app**.
 
@@ -276,18 +275,12 @@ docker run --rm -v "${PWD}:/src" -v agentmesh-gradle:/root/.gradle -v agentmesh-
 # → dist/agentmesh-control.apk (release-signed with a local key in mobile/android-control/keystore/, git-ignored)
 ```
 
-**Use it on mobile data or any network.** Give the server a public HTTPS address. With the Cloudflare quick tunnel it takes one command, needs no router changes, and comes with a trusted certificate:
+**Use it on mobile data or any network.** Give the server a public HTTPS address on your own domain, which you manage: point it at this host's port 13443 (DNS + router port forward, or your own reverse proxy / tunnel).
 
-```powershell
-docker compose -f infrastructure/docker/docker-compose.yml --profile public up -d tunnel
-docker compose -f infrastructure/docker/docker-compose.yml logs tunnel | Select-String trycloudflare.com
-```
-
-- **Point the server at it:** set `AM_PUBLIC_GATEWAY_URL` in `infrastructure/docker/.env` to that URL, then run `docker compose ... up -d control-api`.
-- **In the app:** go to **Switch server → Add**, enter the URL and tap *Continue (publicly trusted certificate)*.
+- **Point the server at it:** set `AM_PUBLIC_GATEWAY_URL=https://vpn.example.com` in `infrastructure/docker/.env`, then run `docker compose ... up -d control-api`.
+- **Certificate:** with a direct port forward, add the domain to the certificate (`amctl dev-certs ... -hosts ...,vpn.example.com`, see below) and trust the AgentMesh CA in the app. With your own proxy in front that has a publicly trusted certificate, tap *Continue (publicly trusted certificate)*.
+- **In the app:** go to **Switch server → Add** and enter the URL.
 - **Relay path:** the relay (`/v1/relay`) and agent endpoints (`/v1/agent/*`) are served on the same URL, so remote agents can enroll with it too.
-- **The address changes when the tunnel restarts.** For a permanent one, use a named Cloudflare tunnel with your own domain, or deploy the server on a public host.
-- **Privacy:** Cloudflare terminates TLS for the tunnel. Websites' own HTTPS stays end to end, but Cloudflare can see the traffic metadata.
 
 **3. Connect the phone.**
 
@@ -296,7 +289,7 @@ docker compose -f infrastructure/docker/docker-compose.yml logs tunnel | Select-
 - **Development CA:** choose *"Private / development server: trust its CA…"* in the app. Compare the SHA-256 fingerprint it shows with the one `amctl dev-certs` prints.
 - **Sign in:** use a user with the `sessions.exit_node` permission (Admin or Super Admin). Open the device and tap **Use as exit node**, then **Check my IP**.
 
-**Speed.** Exit-node traffic runs phone → relay → agent → internet, so it can never be faster than the agent's **upload** bandwidth or the relay path. Measured on the dev laptop: 115-125 Mbit/s through the relay directly, but only about 11 Mbit/s through a free Cloudflare *quick* tunnel, which is throttled. For near line-speed on mobile data, run the server on a public host (VPS) or use a named Cloudflare tunnel, or port-forward 13443 on the router. The app blocks QUIC (UDP/443) inside the tunnel, so browsers use TCP, which is much faster over the relay.
+**Speed.** Exit-node traffic runs phone → relay → agent → internet, so it can never be faster than the agent's **upload** bandwidth or the relay path. Measured on the dev laptop: 115-125 Mbit/s through the relay directly. Free tunnel services can be much slower (about 11 Mbit/s was measured through one). For near line-speed on mobile data, port-forward 13443 on the router to the server, or run the server on a public host (VPS). The app blocks QUIC (UDP/443) inside the tunnel, so browsers use TCP, which is much faster over the relay.
 
 **Scope and limits (MVP).**
 

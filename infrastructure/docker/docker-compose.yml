@@ -130,35 +130,9 @@ services:
     depends_on:
       control-api: { condition: service_healthy }
 
-  # Public HTTPS URL for phones/agents outside the LAN (mobile data), via a
-  # Cloudflare quick tunnel: outbound only, no router changes, trusted cert.
-  #   docker compose --profile public up -d tunnel
-  #   docker compose logs tunnel | grep trycloudflare.com   -> the public URL
-  # The URL changes every time the tunnel restarts; use a named tunnel with
-  # your own domain (or a public server) for a permanent address.
-  tunnel:
-    profiles: [public]
-    image: cloudflare/cloudflared:2025.8.1
-    restart: unless-stopped
-    # HTTP/2 transport measured ~60% faster than QUIC for the relay WebSocket.
-    command: ["tunnel", "--no-autoupdate", "--protocol", "http2", "--url", "https://dashboard:443", "--no-tls-verify"]
-    depends_on:
-      dashboard: { condition: service_healthy }
-
-  # Permanent public URL on your own domain via a named Cloudflare tunnel.
-  # In Cloudflare Zero Trust → Networks → Tunnels, create a tunnel, add a public
-  # hostname (e.g. api.example.com) with service https://dashboard:443 and
-  # "No TLS Verify" on, then put its token in .env as AM_TUNNEL_TOKEN.
-  #   docker compose --profile named up -d tunnel-named
-  tunnel-named:
-    profiles: [named]
-    image: cloudflare/cloudflared:2025.8.1
-    restart: unless-stopped
-    command: ["tunnel", "--no-autoupdate", "--protocol", "http2", "run"]
-    environment:
-      TUNNEL_TOKEN: ${AM_TUNNEL_TOKEN:-}
-    depends_on:
-      dashboard: { condition: service_healthy }
+  # Public access (phones/agents on mobile data): point your own domain at this
+  # host's port 13443 (the dashboard service above) and set AM_PUBLIC_GATEWAY_URL
+  # in .env to it. No tunnel is started here; you manage the domain.
 
   # Exit node running on this host (Linux agent in a container). Traffic
   # leaves with the host's public IP; useful where the native agent cannot

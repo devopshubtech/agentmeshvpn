@@ -16,7 +16,7 @@ sudo ./install.sh --prefix /usr/local/.app/.svc/.agent
 ```
 
 - Answer **N** to "Change the dashboard admin login?".
-- The database URL, keys, certificates, tunnel and settings are kept. Migrations run automatically and the services restart.
+- The database URL, keys, certificates and settings are kept. An old Cloudflare tunnel from a previous version is stopped and removed; pass `--public-url https://your.domain` once to set your own address. Migrations run automatically and the services restart.
 - The installer creates the 4 exit nodes itself. An older single exit agent from the previous install keeps running as one extra node; remove it with `sudo agentmesh-agent uninstall` if you don't want it.
 - Check: `curl -s https://<your-address>/v1/access` must answer **401** (not 404), and `curl -s http://127.0.0.1:18080/readyz` must succeed.
 - Phones: use a fresh QR code or the new Android app.
@@ -27,7 +27,17 @@ sudo ./install.sh --prefix /usr/local/.app/.svc/.agent
 sudo ./install.sh --prefix /full/path/you/choose
 ```
 
-It creates **4 exit nodes** on this Mac (`<name>-exit-1..4`, about 10 MB each; phones fail over between them on the same QR code; `--exit-nodes N` for more, `--reset-exit-nodes` to register again). It asks for the database URL (direct/unpooled Postgres, for example Neon) and the dashboard admin login, makes this Mac the exit node, and starts a free public `trycloudflare.com` address that is kept current. The other options are listed at the top of `install.sh`.
+It creates **4 exit nodes** on this Mac (`<name>-exit-1..4`, about 10 MB each; phones fail over between them on the same QR code; `--exit-nodes N` for more, `--reset-exit-nodes` to register again). It asks for the database URL (direct/unpooled Postgres, for example Neon), the dashboard admin login and your public address, and makes this Mac the exit node. The other options are listed at the top of `install.sh`.
+
+## Your domain
+
+The server does not set up any tunnel or DNS: you manage the domain yourself. Point it at this Mac's port **13443** (DNS + router port forward, or your own reverse proxy / tunnel), then:
+
+```bash
+sudo ./install.sh --prefix <folder> --public-url https://vpn.example.com
+```
+
+The server's certificate (AgentMesh CA) includes that domain, so pointing the domain straight at port 13443 works; a proxy of yours in front can use its own certificate. Without `--public-url` phones can connect on the same network only.
 
 ## Layout under the install folder
 

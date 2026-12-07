@@ -1,53 +1,51 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2016  # service command strings are expanded later, by sh under launchd
-# AgentMesh server, native macOS install (no Docker) - e.g. a Mac mini.
+# AgentMesh server, native macOS install (no Docker) - any Mac (MacBook, Mac mini, ...).
 #
-#   ./install.sh                                   install or update (asks only for the database
-#                                                  URL and the admin login; this Mac becomes the exit
-#                                                  node and gets a free public URL automatically)
+#   ./install.sh                                   install or update (asks for the database URL, the
+#                                                  admin login and your public address; this Mac
+#                                                  becomes the exit node)
 #   ./install.sh --prefix /full/path               install folder (no default; asked if left out).
 #                                                  Use the same folder again to upgrade that install.
-#   ./install.sh --public-url https://api.example.com
-#   ./install.sh --tunnel-token <token>            permanent public URL (named Cloudflare tunnel)
-#   ./install.sh --no-tunnel                       no public URL (LAN only); default is a free
-#                                                  trycloudflare.com URL, kept current when it changes
+#   ./install.sh --public-url https://vpn.example.com
+#                                                  your own domain. You manage it: point it (DNS, port
+#                                                  forward or your own reverse proxy) at this Mac's
+#                                                  port 13443. Without it the server is LAN only.
 #   ./install.sh --no-exit-node                    do not make this Mac the exit node
 #   ./install.sh --exit-nodes N                    number of exit nodes on this Mac (default and minimum 4: <name>-exit-1..4)
 #   ./install.sh --reset-exit-nodes                register the exit nodes again (new identities)
-#   ./install.sh --rendezvous-token <github-token> publish the current URL to the app's rendezvous gist
-#                [--rendezvous-gist <id>]           (needed for 6-digit codes; token needs only the "gist" scope)
-#   ./install.sh --telegram-token <bot-token> --telegram-chat <chat-id> [--dashboard-url <url>]
-#                                                  send the new address to Telegram whenever it changes
+#   ./install.sh --rendezvous-token <github-token> publish the public URL to the app's rendezvous gist
+#                [--rendezvous-gist <id>]           (for 6-digit codes; token needs only the "gist" scope)
 #   ./install.sh --database-url 'postgresql://...' external Postgres (Neon: direct/unpooled URL)
 #   ./install.sh --set-admin                       set a new dashboard admin email / password
 #   ./install.sh --uninstall [--purge]             stop and remove (--purge also deletes settings)
 #
 # First install asks for the dashboard admin email and password; a re-run offers
 # to change them. A private
-# agentmesh-db.env next to this script can hold AM_DATABASE_URL,
-# AM_RENDEZVOUS_GITHUB_TOKEN, AM_TELEGRAM_BOT_TOKEN, AM_TELEGRAM_CHAT_ID and
-# AM_DASHBOARD_URL instead of passing them as options.
+# agentmesh-db.env next to this script can hold AM_DATABASE_URL, AM_PUBLIC_URL
+# and AM_RENDEZVOUS_GITHUB_TOKEN instead of passing them as options.
 # Services run as launchd daemons under your user account and start at boot.
 set -euo pipefail
 
 PREFIX=${AM_PREFIX:-} # no default: you choose the install folder (--prefix, AM_PREFIX or the prompt)
 LAUNCHD_DIR=${AM_LAUNCHD_DIR:-/Library/LaunchDaemons}
-SERVICES="nats control-api agent-gateway worker web tunnel publicurl"
+SERVICES="nats control-api agent-gateway worker web"
+# Services of older versions (Cloudflare tunnel and its address watcher): removed on install.
+OLD_SERVICES="tunnel publicurl"
 # Rendezvous gist built into the Android app (mobile/android-control/gradle.properties).
 DEFAULT_RENDEZVOUS_GIST=9b876c950f541c735c8a817c96362ca9
 
 die() { echo "error: $*" >&2; exit 1; }
 say() { printf '\n>> %s\n' "$*"; }
 
-PUBLIC_URL="" TUNNEL_TOKEN="" QUICK_TUNNEL="" AGENT_TOKEN="" DATABASE_URL="" UNINSTALL="" PURGE="" RDV_TOKEN="" RDV_GIST="" TG_TOKEN="" TG_CHAT="" DASH_URL="" SET_ADMIN="" NO_TUNNEL="" NO_EXIT="" RESET_EXIT="" EXIT_NODES=${AM_EXIT_NODES:-4}
+PUBLIC_URL="" AGENT_TOKEN="" DATABASE_URL="" UNINSTALL="" PURGE="" RDV_TOKEN="" RDV_GIST="" SET_ADMIN="" NO_EXIT="" RESET_EXIT="" EXIT_NODES=${AM_EXIT_NODES:-4}
 ARGS=("$@")
 while [ $# -gt 0 ]; do
   case "$1" in
     --prefix)       PREFIX=${2:?--prefix needs a folder}; shift 2 ;;
     --public-url)   PUBLIC_URL=${2:?--public-url needs a value}; shift 2 ;;
-    --tunnel-token) TUNNEL_TOKEN=${2:?--tunnel-token needs a value}; shift 2 ;;
-    --quick-tunnel) QUICK_TUNNEL=1; shift ;; # the default; kept for older instructions
-    --no-tunnel)    NO_TUNNEL=1; shift ;;
+    --tunnel-token|--quick-tunnel|--no-tunnel|--telegram-token|--telegram-chat|--dashboard-url)
+      die "$1 was removed (no Cloudflare tunnel any more): point your own domain at this Mac's port 13443 and pass --public-url https://your.domain" ;;
     --no-exit-node) NO_EXIT=1; shift ;;
     --exit-nodes)   EXIT_NODES=${2:?--exit-nodes needs a number}; shift 2 ;;
     --reset-exit-nodes) RESET_EXIT=1; shift ;;
@@ -55,9 +53,6 @@ while [ $# -gt 0 ]; do
     --database-url) DATABASE_URL=${2:?--database-url needs a value}; shift 2 ;;
     --rendezvous-token) RDV_TOKEN=${2:?--rendezvous-token needs a value}; shift 2 ;;
     --rendezvous-gist)  RDV_GIST=${2:?--rendezvous-gist needs a value}; shift 2 ;;
-    --telegram-token)   TG_TOKEN=${2:?--telegram-token needs a value}; shift 2 ;;
-    --telegram-chat)    TG_CHAT=${2:?--telegram-chat needs a value}; shift 2 ;;
-    --dashboard-url)    DASH_URL=${2:?--dashboard-url needs a value}; shift 2 ;;
     --uninstall)    UNINSTALL=1; shift ;;
     --purge)        PURGE=1; shift ;;
     --set-admin)    SET_ADMIN=1; shift ;;
@@ -71,7 +66,8 @@ if [ -z "$PREFIX" ]; then
   ARGS+=(--prefix "$PREFIX") # kept when the script re-runs itself under sudo
 fi
 case "$PREFIX" in /*) ;; *) die "the install folder must be a full path starting with /" ;; esac
-case "$PUBLIC_URL" in ""|https://*) ;; *) die "--public-url must start with https://" ;; esac
+check_url() { case "$1" in ""|https://*) ;; *) die "the public URL must start with https://" ;; esac; }
+check_url "$PUBLIC_URL"
 
 # Needs root for /usr/local and /Library/LaunchDaemons; services run as the invoking user.
 if [ "$(id -u)" -ne 0 ]; then
@@ -93,7 +89,7 @@ svc_start() { launchctl bootstrap system "$(plist "$1")" 2>/dev/null || launchct
 
 # ---- Uninstall
 if [ -n "$UNINSTALL" ]; then
-  for s in $SERVICES; do svc_stop "$s"; rm -f "$(plist "$s")"; done
+  for s in $SERVICES $OLD_SERVICES; do svc_stop "$s"; rm -f "$(plist "$s")"; done
   for f in "$LAUNCHD_DIR"/com.agentmesh.exit*.plist; do [ -f "$f" ] || continue; b=$(basename "$f" .plist); launchctl bootout "system/$b" 2>/dev/null || true; rm -f "$f"; done
   if [ -n "$PURGE" ]; then rm -rf "${PREFIX:?}"; echo "AgentMesh server removed (settings, keys and certificates deleted)."
   else rm -rf "${PREFIX:?}/bin" "${PREFIX:?}/web"; echo "AgentMesh server removed. Settings kept in $ETC (use --purge to delete)."; fi
@@ -107,6 +103,7 @@ fi
 # ---- Files
 say "installing to $PREFIX"
 for s in $SERVICES; do svc_stop "$s"; done
+for s in $OLD_SERVICES; do svc_stop "$s"; rm -f "$(plist "$s")"; done
 mkdir -p "$PREFIX" "$ETC/certs" "$LOG" "$PREFIX/var/caddy"
 rm -rf "${PREFIX:?}/bin" "${PREFIX:?}/web"
 cp -R "$HERE/bin" "$HERE/web" "$PREFIX/"
@@ -138,11 +135,10 @@ priv() { grep "^$1=" "$PRIVATE" | tail -n1 | cut -d= -f2- | sed -e "s/^['\"]//" 
 if [ -n "$PRIVATE" ]; then
   echo "using private settings from $PRIVATE"
   DATABASE_URL=${DATABASE_URL:-$(priv AM_DATABASE_URL)}
+  PUBLIC_URL=${PUBLIC_URL:-$(priv AM_PUBLIC_URL)}
   RDV_TOKEN=${RDV_TOKEN:-$(priv AM_RENDEZVOUS_GITHUB_TOKEN)}
-  TG_TOKEN=${TG_TOKEN:-$(priv AM_TELEGRAM_BOT_TOKEN)}
-  TG_CHAT=${TG_CHAT:-$(priv AM_TELEGRAM_CHAT_ID)}
-  DASH_URL=${DASH_URL:-$(priv AM_DASHBOARD_URL)}
 fi
+check_url "$PUBLIC_URL"
 
 NEW_ADMIN_EMAIL="" NEW_ADMIN_PW="" ADMIN_PW_GENERATED="" APPLY_ADMIN=""
 # Asks for the dashboard admin login. $1 = what Enter on the password does
@@ -171,6 +167,11 @@ if [ ! -f "$ENVF" ]; then
     prompt_admin generate
     if [ -z "$DATABASE_URL" ]; then
       read -r -p "  Postgres URL (e.g. Neon direct/unpooled connection string): " DATABASE_URL
+    fi
+    if [ -z "$PUBLIC_URL" ]; then
+      echo "  Public address: your own domain, pointed at this Mac's port 13443 (you manage the DNS / proxy)."
+      read -r -p "  Public URL, e.g. https://vpn.example.com (Enter = LAN only, set it later with --public-url): " PUBLIC_URL
+      check_url "$PUBLIC_URL"
     fi
   fi
   [ -n "$DATABASE_URL" ] || die "a database is required: pass --database-url, put agentmesh-db.env next to install.sh, or answer the prompt"
@@ -217,11 +218,24 @@ fi
 case "$DATABASE_URL" in ""|postgres://*|postgresql://*) ;; *) die "database URL must start with postgres:// or postgresql://" ;; esac
 case "$DATABASE_URL" in *-pooler.*) die "use the direct (unpooled) connection string, not the -pooler one" ;; esac
 [ -n "$DATABASE_URL" ] && set_env AGENTMESH_DATABASE_URL "$DATABASE_URL"
-[ -n "$PUBLIC_URL" ] && set_env AGENTMESH_PUBLIC_GATEWAY_URL "$PUBLIC_URL"
-[ -n "$TUNNEL_TOKEN" ] && set_env AM_TUNNEL_TOKEN "$TUNNEL_TOKEN"
-# Free public URL by default (like the Windows setup), unless a named tunnel is set.
-if [ -n "$NO_TUNNEL" ]; then set_env AM_QUICK_TUNNEL ""
-elif [ -n "$QUICK_TUNNEL" ] || [ -z "$(get_env AM_TUNNEL_TOKEN)" ]; then set_env AM_QUICK_TUNNEL 1; fi
+unset_env() { local tmp; tmp=$(mktemp); grep -v "^$1=" "$ENVF" > "$tmp" 2>/dev/null || true; cat "$tmp" > "$ENVF" && rm -f "$tmp"; }
+# Settings of the removed Cloudflare tunnel and Telegram notices.
+for k in AM_TUNNEL_TOKEN AM_QUICK_TUNNEL AM_TELEGRAM_BOT_TOKEN AM_TELEGRAM_CHAT_ID AM_DASHBOARD_URL; do unset_env "$k"; done
+rm -f "$PREFIX/var/telegram-notified"
+LAN_IP=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true)
+if [ -n "$PUBLIC_URL" ]; then
+  set_env AGENTMESH_PUBLIC_GATEWAY_URL "${PUBLIC_URL%/}"
+else
+  case "$(get_env AGENTMESH_PUBLIC_GATEWAY_URL)" in
+    ""|*.trycloudflare.com*|https://localhost:*)
+      # No domain yet: QR codes point at this Mac on the LAN.
+      set_env AGENTMESH_PUBLIC_GATEWAY_URL "https://${LAN_IP:-localhost}:13443"
+      echo "note: no public URL set; phones can connect on this network only (add one with --public-url)" ;;
+  esac
+fi
+PUBLIC_HOST=$(get_env AGENTMESH_PUBLIC_GATEWAY_URL | sed -E 's|^https://([^/:]+).*|\1|')
+HAS_DOMAIN=1 # a public address of yours, not this Mac's LAN address
+case "$PUBLIC_HOST" in ""|localhost|127.0.0.1|"$LAN_IP") HAS_DOMAIN="" ;; esac
 if [ -n "$RDV_TOKEN" ]; then
   RDV_GIST=${RDV_GIST:-$DEFAULT_RENDEZVOUS_GIST}
   set_env AM_RENDEZVOUS_GITHUB_TOKEN "$RDV_TOKEN"
@@ -230,20 +244,19 @@ if [ -n "$RDV_TOKEN" ]; then
   set_env AGENTMESH_RENDEZVOUS_URL "https://api.github.com/gists/$RDV_GIST"
   rm -f "$PREFIX/var/rendezvous-published"
 fi
-[ -n "$TG_TOKEN" ] && set_env AM_TELEGRAM_BOT_TOKEN "$TG_TOKEN"
-[ -n "$TG_CHAT" ] && set_env AM_TELEGRAM_CHAT_ID "$TG_CHAT"
-[ -n "$DASH_URL" ] && set_env AM_DASHBOARD_URL "$DASH_URL"
-{ [ -n "$TG_TOKEN" ] || [ -n "$TG_CHAT" ]; } && rm -f "$PREFIX/var/telegram-notified"
 if ! grep -q '^AGENTMESH_USER_TOKEN_KEY=' "$ENVF"; then
   as_user "$PREFIX/bin/amctl" keygen | grep '^AGENTMESH_' >> "$ENVF"
   say "generated signing keys"
 fi
 chown "$RUN_USER:$RUN_GROUP" "$ENVF"; chmod 600 "$ENVF"
 
-# ---- TLS certificate (AgentMesh CA; re-issued when the LAN IP changes, CA kept)
-LAN_IP=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true)
-if [ ! -f "$ETC/certs/gateway.pem" ] || { [ -n "$LAN_IP" ] && ! grep -qx "$LAN_IP" "$ETC/certs/.hosts" 2>/dev/null; }; then
+# ---- TLS certificate (AgentMesh CA; re-issued when the LAN IP or the public
+# host changes, CA kept). It also covers your domain, so a domain pointed
+# straight at port 13443 works; a proxy of yours in front may use its own cert.
+missing_host() { [ -n "$1" ] && ! grep -qx "$1" "$ETC/certs/.hosts" 2>/dev/null; }
+if [ ! -f "$ETC/certs/gateway.pem" ] || missing_host "$LAN_IP" || missing_host "$PUBLIC_HOST"; then
   HOSTS="localhost,127.0.0.1,::1,agent-gateway,$(hostname -s).local${LAN_IP:+,$LAN_IP}"
+  case ",$HOSTS," in *",$PUBLIC_HOST,"*) ;; *) [ -n "$PUBLIC_HOST" ] && HOSTS="$HOSTS,$PUBLIC_HOST" ;; esac
   as_user "$PREFIX/bin/amctl" dev-certs -out "$ETC/certs" -hosts "$HOSTS" >/dev/null
   echo "$HOSTS" | tr ',' '\n' > "$ETC/certs/.hosts"
   chown "$RUN_USER:$RUN_GROUP" "$ETC/certs/.hosts"
@@ -255,12 +268,6 @@ sed "s|@PREFIX@|$PREFIX|g" "$HERE/Caddyfile" > "$ETC/Caddyfile"
 chown "$RUN_USER:$RUN_GROUP" "$ETC/Caddyfile"
 
 # ---- launchd services
-TUNNEL_CMD=""
-if [ -n "$(get_env AM_TUNNEL_TOKEN)" ]; then
-  TUNNEL_CMD='export TUNNEL_TOKEN="$AM_TUNNEL_TOKEN"; exec "$P/bin/cloudflared" tunnel --no-autoupdate --protocol http2 run'
-elif [ -n "$(get_env AM_QUICK_TUNNEL)" ]; then
-  TUNNEL_CMD='exec "$P/bin/cloudflared" tunnel --no-autoupdate --protocol http2 --url https://localhost:13443 --no-tls-verify'
-fi
 cmd_for() {
   case "$1" in
     nats)          echo 'exec "$P/bin/nats-server" -a 127.0.0.1 -p 14222 -m 18222' ;;
@@ -268,17 +275,11 @@ cmd_for() {
     agent-gateway) echo 'exec "$P/bin/agent-gateway"' ;;
     worker)        echo 'exec "$P/bin/worker"' ;;
     web)           echo 'exec "$P/bin/caddy" run --config "$P/etc/Caddyfile" --adapter caddyfile' ;;
-    tunnel)        echo "$TUNNEL_CMD" ;;
-    # Only with the free quick tunnel. The if (not &&) keeps set -e from aborting the install otherwise.
-    publicurl)     if [ -n "$(get_env AM_QUICK_TUNNEL)" ] && [ -z "$(get_env AM_TUNNEL_TOKEN)" ]; then echo 'exec "$P/bin/agentmesh-publicurl"'; fi ;;
   esac
 }
 xml() { sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
-write_plist() { # service command
-  # Everything runs as the installing user, except the public-URL watcher, which
-  # restarts other services (root).
-  local who=""
-  [ "$1" = publicurl ] || who="  <key>UserName</key><string>$RUN_USER</string>
+write_plist() { # service command (runs as the installing user)
+  local who="  <key>UserName</key><string>$RUN_USER</string>
   <key>GroupName</key><string>$RUN_GROUP</string>"
   cat > "$(plist "$1")" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -305,8 +306,6 @@ EOF
 say "starting services"
 for s in $SERVICES; do
   c=$(cmd_for "$s")
-  if [ -z "$c" ]; then rm -f "$(plist "$s")"; continue; fi
-  [ "$s" = tunnel ] && : > "$LOG/tunnel.log" && chown "$RUN_USER:$RUN_GROUP" "$LOG/tunnel.log"
   write_plist "$s" "$c"
   # The worker starts once the API has created the tables (see below).
   [ "$s" = worker ] || svc_start "$s"
@@ -328,12 +327,18 @@ if [ -n "$APPLY_ADMIN" ]; then
 fi
 curl -fsSk -o /dev/null https://127.0.0.1:13443/ || echo "warning: web front not answering yet; see $LOG/web.log"
 
-if [ -f "$(plist publicurl)" ]; then
-  say "waiting for the public trycloudflare.com address"
-  for _ in $(seq 1 60); do
-    case "$(get_env AGENTMESH_PUBLIC_GATEWAY_URL)" in *.trycloudflare.com) break ;; esac
-    sleep 3
-  done
+# ---- Rendezvous gist: lets typed 6-digit codes and older QR codes find this
+# server. Published once per address (your domain does not change by itself).
+PUB=$(get_env AGENTMESH_PUBLIC_GATEWAY_URL)
+RDV_TOKEN=$(get_env AM_RENDEZVOUS_GITHUB_TOKEN) RDV_GIST=$(get_env AM_RENDEZVOUS_GIST_ID)
+if [ -n "$RDV_TOKEN" ] && [ -n "$RDV_GIST" ] && [ -n "$HAS_DOMAIN" ] && [ "$(cat "$PREFIX/var/rendezvous-published" 2>/dev/null)" != "$PUB" ]; then
+  body=$(printf '{"files":{"agentmesh-endpoint.json":{"content":"{\\"url\\":\\"%s\\",\\"updated\\":\\"%s\\"}"}}}' "$PUB" "$(date -u +%Y-%m-%dT%H:%M:%SZ)")
+  if curl -fsS -o /dev/null -m 20 -X PATCH -H "Authorization: Bearer $RDV_TOKEN" \
+       -H "Accept: application/vnd.github+json" -d "$body" "https://api.github.com/gists/$RDV_GIST"; then
+    as_user sh -c 'echo "$1" > "$2"' _ "$PUB" "$PREFIX/var/rendezvous-published"; say "rendezvous gist now points at $PUB"
+  else
+    echo "warning: could not update the rendezvous gist (check AM_RENDEZVOUS_GITHUB_TOKEN)"
+  fi
 fi
 
 # ---- This Mac as the exit node (what phones connect to), like the Windows setup's
@@ -385,7 +390,9 @@ echo " AgentMesh server is running (native, no Docker)"
 echo "   Dashboard (this Mac):  https://localhost:13443"
 [ -n "$LAN_IP" ] && echo "   Dashboard (your LAN):  https://$LAN_IP:13443"
 echo "   Agents connect to:     https://${LAN_IP:-<this-mac>}:18443  (LAN)  or the public URL"
-echo "   Public URL:            $(get_env AGENTMESH_PUBLIC_GATEWAY_URL)"
+echo "   Public URL:            $PUB"
+if [ -n "$HAS_DOMAIN" ]; then echo "                          (your domain → this Mac's port 13443; you manage DNS / proxy)"
+else echo "                          (LAN only; for other networks: --public-url https://your.domain)"; fi
 echo "   Database:              $(echo "$DB" | sed -E 's|^[a-z]+://[^@]*@([^/:?]+).*|\1|')"
 if [ -n "$ADMIN_PW_GENERATED" ]; then
   echo "   Admin login:           $NEW_ADMIN_EMAIL / $NEW_ADMIN_PW   (generated; save it)"

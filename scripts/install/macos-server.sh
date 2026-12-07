@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# AgentMesh server for macOS (e.g. a Mac mini): runs the whole backend
+# AgentMesh server for macOS (any Mac: MacBook, Mac mini, ...): runs the whole backend
 # (postgres, nats, control-api, agent-gateway, worker, dashboard) in Docker.
 #
 #   ./install-server.sh                                  install or update
-#   ./install-server.sh --public-url https://api.example.com
-#   ./install-server.sh --tunnel-token <cloudflare-tunnel-token>   permanent URL (named tunnel)
-#   ./install-server.sh --quick-tunnel                   temporary trycloudflare.com URL
+#   ./install-server.sh --public-url https://vpn.example.com   your own domain, pointed at
+#                                                        this Mac's port 13443 (you manage it)
 #   ./install-server.sh --agent-token am_enr_...         also install this Mac's agent as an exit node
 #   ./install-server.sh --database-url 'postgresql://...'  use an external Postgres (e.g. Neon/Vercel, unpooled URL)
 #
@@ -19,12 +18,12 @@ set -euo pipefail
 die() { echo "error: $*" >&2; exit 1; }
 say() { printf '\n>> %s\n' "$*"; }
 
-PUBLIC_URL="" TUNNEL_TOKEN="" QUICK_TUNNEL="" AGENT_TOKEN="" DATABASE_URL=""
+PUBLIC_URL="" AGENT_TOKEN="" DATABASE_URL=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --public-url)   PUBLIC_URL=${2:?--public-url needs a value}; shift 2 ;;
-    --tunnel-token) TUNNEL_TOKEN=${2:?--tunnel-token needs a value}; shift 2 ;;
-    --quick-tunnel) QUICK_TUNNEL=1; shift ;;
+    --tunnel-token|--quick-tunnel)
+      die "$1 was removed (no Cloudflare tunnel any more): point your own domain at this Mac's port 13443 and pass --public-url https://your.domain" ;;
     --agent-token)  AGENT_TOKEN=${2:?--agent-token needs a value}; shift 2 ;;
     --database-url) DATABASE_URL=${2:?--database-url needs a value}; shift 2 ;;
     -h|--help)      sed -n '2,17p' "$0"; exit 0 ;;
@@ -108,7 +107,6 @@ fi
 case "$DATABASE_URL" in ""|postgres://*|postgresql://*) ;; *) die "database URL must start with postgres:// or postgresql://" ;; esac
 case "$DATABASE_URL" in *-pooler.*) die "use the direct (unpooled) connection string, not the -pooler one" ;; esac
 [ -n "$PUBLIC_URL" ] && set_env AM_PUBLIC_GATEWAY_URL "$PUBLIC_URL"
-[ -n "$TUNNEL_TOKEN" ] && set_env AM_TUNNEL_TOKEN "$TUNNEL_TOKEN"
 [ -n "$DATABASE_URL" ] && set_env AM_DATABASE_URL "$DATABASE_URL"
 
 # ---- Images (built here for this Mac's CPU)
@@ -122,9 +120,12 @@ if [ ! -s "$DOCKER/.env.keys" ]; then
   say "created $DOCKER/.env.keys"
 fi
 LAN_IP=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true)
-if [ ! -f "$DOCKER/certs/gateway.pem" ] || { [ -n "$LAN_IP" ] && ! grep -qx "$LAN_IP" "$DOCKER/certs/.hosts" 2>/dev/null; }; then
+PUBLIC_HOST=$(get_env AM_PUBLIC_GATEWAY_URL | sed -E 's|^https://([^/:]+).*|\1|')
+missing_host() { [ -n "$1" ] && ! grep -qx "$1" "$DOCKER/certs/.hosts" 2>/dev/null; }
+if [ ! -f "$DOCKER/certs/gateway.pem" ] || missing_host "$LAN_IP" || missing_host "$PUBLIC_HOST"; then
   mkdir -p "$DOCKER/certs"
   HOSTS="localhost,127.0.0.1,::1,host.docker.internal,agent-gateway,dashboard,$(hostname -s).local${LAN_IP:+,$LAN_IP}"
+  case ",$HOSTS," in *",$PUBLIC_HOST,"*) ;; *) [ -n "$PUBLIC_HOST" ] && HOSTS="$HOSTS,$PUBLIC_HOST" ;; esac
   docker run --rm --user "$(id -u):$(id -g)" -v "$DOCKER/certs:/certs" \
     agentmesh/backend:dev amctl dev-certs -out /certs -hosts "$HOSTS"
   echo "$HOSTS" | tr ',' '\n' > "$DOCKER/certs/.hosts"
@@ -132,11 +133,8 @@ if [ ! -f "$DOCKER/certs/gateway.pem" ] || { [ -n "$LAN_IP" ] && ! grep -qx "$LA
 fi
 
 # ---- Start
-PROFILES=()
-if [ -n "$(get_env AM_TUNNEL_TOKEN)" ]; then PROFILES+=(--profile named)
-elif [ -n "$QUICK_TUNNEL" ]; then PROFILES+=(--profile public); fi
 say "starting AgentMesh"
-"${COMPOSE[@]}" "${PROFILES[@]+"${PROFILES[@]}"}" up -d
+"${COMPOSE[@]}" up -d --remove-orphans
 
 say "waiting for the API to become healthy"
 for _ in $(seq 1 90); do
@@ -145,18 +143,6 @@ for _ in $(seq 1 90); do
 done
 [ "$(docker inspect -f '{{.State.Health.Status}}' agentmesh-control-api-1 2>/dev/null)" = healthy ] \
   || die "control-api did not become healthy; check: docker compose -f $DOCKER/docker-compose.yml logs control-api"
-
-QUICK_URL=""
-if [ -n "$QUICK_TUNNEL" ] && ! [ -n "$(get_env AM_TUNNEL_TOKEN)" ]; then
-  for _ in $(seq 1 30); do
-    QUICK_URL=$("${COMPOSE[@]}" logs tunnel 2>/dev/null | grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' | tail -n1 || true)
-    [ -n "$QUICK_URL" ] && break; sleep 2
-  done
-  if [ -n "$QUICK_URL" ] && [ -z "$PUBLIC_URL" ]; then
-    set_env AM_PUBLIC_GATEWAY_URL "$QUICK_URL"
-    "${COMPOSE[@]}" up -d control-api >/dev/null
-  fi
-fi
 
 # ---- Optional: this Mac's own agent (exit node), via the regular agent installer
 if [ -n "$AGENT_TOKEN" ]; then
@@ -173,7 +159,7 @@ echo "=============================================================="
 echo " AgentMesh server is running"
 echo "   Dashboard (this Mac):  http://localhost:13000"
 [ -n "$LAN_IP" ] && echo "   Dashboard (your LAN):  https://$LAN_IP:13443   (self-signed CA)"
-echo "   Public URL:            ${PUB:-not set}"
+echo "   Public URL:            ${PUB:-not set}   (your domain → this Mac's port 13443; you manage it)"
 if [ -n "$DB" ]; then
   echo "   Database:              external ($(echo "$DB" | sed -E 's|^[a-z]+://[^@]*@([^/:?]+).*|\1|'))"
 else

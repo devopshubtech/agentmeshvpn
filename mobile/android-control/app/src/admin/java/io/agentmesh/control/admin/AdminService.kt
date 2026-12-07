@@ -53,8 +53,8 @@ class AdminService : Service() {
     }
 
     /**
-     * Checks for new requests every few seconds. (A live event stream would be quicker, but free
-     * Cloudflare quick tunnels do not carry streams, so plain checks are what works everywhere.)
+     * Checks for new requests every few seconds. (A live event stream would be quicker, but some
+     * proxies and tunnels do not carry streams, so plain checks are what works everywhere.)
      */
     private suspend fun watch() {
         val g = AdminGraph.get(this)

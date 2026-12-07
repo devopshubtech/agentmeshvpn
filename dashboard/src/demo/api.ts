@@ -66,7 +66,7 @@ function runCommand(d: Device, cmd: Command): Command {
     ping: 'pong\n',
     'inventory.refresh': 'inventory collected\n',
     'process.list':
-      'PID   NAME                 CPU%  MEM\n1     launchd               0.1   12 MB\n412   agentmesh-agent       0.4   24 MB\n518   cloudflared           0.2   38 MB\n733   Safari                3.1  410 MB\n',
+      'PID   NAME                 CPU%  MEM\n1     launchd               0.1   12 MB\n412   agentmesh-agent       0.4   24 MB\n518   caddy                 0.2   38 MB\n733   Safari                3.1  410 MB\n',
   };
   const stdout =
     cmd.kind === 'action'

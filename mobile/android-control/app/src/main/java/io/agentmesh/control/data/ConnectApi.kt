@@ -40,7 +40,7 @@ class ApprovalPending(val deviceName: String) : Exception("Waiting for the owner
 
 /**
  * Opens sessions with a connect key (no login). If the saved address stops
- * answering (the free tunnel restarted with a new address), the current
+ * answering (the server moved to another address), the current
  * address is looked up via the link's rendezvous URL and saved.
  */
 class ConnectApi(private val store: ProfileStore) {

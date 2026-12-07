@@ -159,7 +159,7 @@ class AdminApi(private val store: AdminStore) {
         try {
             loginAt(a.serverUrl, a.email, a.password)
         } catch (e: IOException) {
-            // The server may have moved (free tunnel restarted, domain changed): follow it using the
+            // The server may have moved (moved to another domain): follow it using the
             // address from the QR code, and keep the saved username and password.
             val fresh = resolveCurrent()
             if (fresh == null || fresh == a.serverUrl) throw e
@@ -191,7 +191,7 @@ class AdminApi(private val store: AdminStore) {
                 if (e.status == 401 && !relogin) { relogin = true; continue }
                 throw e
             } catch (e: IOException) {
-                // The address may have changed (free tunnel restarted): look it up once.
+                // The address may have changed (moved to another domain): look it up once.
                 val fresh = if (relocated) null else resolveCurrent()
                 relocated = true
                 if (fresh == null || fresh == store.account()?.serverUrl) throw e

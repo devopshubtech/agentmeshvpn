@@ -1,13 +1,12 @@
 // Vercel Routing Middleware: forwards /v1/* to the AgentMesh backend.
 //
-// The backend runs behind a free Cloudflare quick tunnel whose address changes
-// on every restart, so it is not hard-coded: the current address is read from
-// the rendezvous gist that the server keeps up to date (the same one the
+// Set AGENTMESH_BACKEND_URL to your server's domain. Without it the address
+// is read from the rendezvous gist the server publishes (the same one the
 // Android app uses). The browser only ever talks to this origin, so the
 // SameSite=Strict login cookie keeps working.
 //
 // Vercel environment variables (all optional):
-//   AGENTMESH_BACKEND_URL     fixed backend URL; skips the gist (e.g. a named tunnel)
+//   AGENTMESH_BACKEND_URL     your server's domain, e.g. https://vpn.example.com; skips the gist
 //   AGENTMESH_RENDEZVOUS_URL  gist API URL (default: the app's built-in gist)
 //   AGENTMESH_GITHUB_TOKEN    raises GitHub's API rate limit for the lookup
 

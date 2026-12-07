@@ -3,7 +3,7 @@
 #   dist/release/agentmesh-server_<ver>_macos_arm64.tar.gz   (Apple Silicon)
 #   dist/release/agentmesh-server_<ver>_macos_amd64.tar.gz   (Intel)
 # Each holds: AgentMesh server (control-api/agent-gateway/worker/amctl),
-# NATS, Caddy (web front), cloudflared, the dashboard, this Mac's agent and
+# NATS, Caddy (web front), the dashboard, this Mac's agent and
 # packaging/macos/install.sh. Needs go, node/npm, curl, tar.
 #   scripts/build-macos-server.sh v0.6.3
 set -euo pipefail
@@ -11,7 +11,6 @@ VERSION=${1:?usage: build-macos-server.sh vX.Y.Z}
 PKGVER=${VERSION#v}
 NATS_VER=v2.11.17
 CADDY_VER=2.11.7
-CLOUDFLARED_VER=2026.10.0
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
@@ -46,15 +45,12 @@ for arch in arm64 amd64; do
   tar -xzf "$DL/nats-$arch.tgz" -C "$STAGE" && mv "$STAGE/nats-server-$NATS_VER-darwin-$arch/nats-server" "$d/bin/" && rm -rf "$STAGE/nats-server-$NATS_VER-darwin-$arch"
   fetch "https://github.com/caddyserver/caddy/releases/download/v$CADDY_VER/caddy_${CADDY_VER}_mac_$arch.tar.gz" "$DL/caddy-$arch.tgz"
   tar -xzf "$DL/caddy-$arch.tgz" -C "$d/bin" caddy
-  fetch "https://github.com/cloudflare/cloudflared/releases/download/$CLOUDFLARED_VER/cloudflared-darwin-$arch.tgz" "$DL/cloudflared-$arch.tgz"
-  tar -xzf "$DL/cloudflared-$arch.tgz" -C "$d/bin"
 
   cp -R dashboard/dist/. "$d/web/"
   # tr: a Windows checkout may have CRLF line endings; macOS sh needs LF.
   tr -d '\r' < packaging/macos/install.sh > "$d/install.sh"
   tr -d '\r' < packaging/macos/Caddyfile > "$d/Caddyfile"
   tr -d '\r' < packaging/macos/README.md > "$d/README.md"
-  tr -d '\r' < packaging/macos/publicurl.sh > "$d/bin/agentmesh-publicurl"
   chmod 755 "$d/install.sh" "$d/agent/install.sh" "$d"/bin/* "$d/agent/agentmesh-agent"
   tar -C "$STAGE" -czf "$OUT/agentmesh-server_${PKGVER}_macos_${arch}.tar.gz" agentmesh-server
   echo ">> $OUT/agentmesh-server_${PKGVER}_macos_${arch}.tar.gz"

@@ -4,7 +4,6 @@ import {
   Activity,
   Apple,
   ArrowRight,
-  BellRing,
   Download,
   ExternalLink,
   Globe,
@@ -108,8 +107,8 @@ export function LandingPage() {
         <FlowDiagram />
         <ol className="mt-10 grid gap-4 md:grid-cols-3">
           <Step n={1} title="Install the server">
-            Run the AgentMesh server on the computer whose internet you want to use, for example a computer at home or in the office. It
-            gets a free public HTTPS address automatically, with no router or domain needed.
+            Run the AgentMesh server on the computer whose internet you want to use, for example a computer at home or in the office. Point
+            your own domain at it; you manage the DNS, no third-party tunnel in between.
           </Step>
           <Step n={2} title="Create a QR code">
             In the dashboard, open <strong>Connect a phone</strong> and create a QR code or a 6-digit pairing code. Set an
@@ -144,13 +143,10 @@ export function LandingPage() {
             Scan with the camera, choose the QR picture from the gallery, or type a short code that expires in 15 minutes.
           </Tile>
           <Tile icon={Wifi} title="Works on any network">
-            Mobile data, hotel Wi-Fi, office networks. No port forwarding, no static IP, no domain to buy.
+            Mobile data, hotel Wi-Fi, office networks. Phones reach your server through your own domain.
           </Tile>
           <Tile icon={RefreshCw} title="Follows address changes">
-            The free tunnel address may change after a restart. Phones and the dashboard look up the new one automatically.
-          </Tile>
-          <Tile icon={BellRing} title="Telegram alerts">
-            Get the server's new address on Telegram the moment it changes.
+            Move the server to another domain and phones and the dashboard look up the new one automatically.
           </Tile>
           <Tile icon={Smartphone} title="See connected phones">
             Live list of phones per computer, with data used. Disconnect one phone or revoke a whole link instantly.
@@ -215,8 +211,8 @@ export function LandingPage() {
             through your own computer, with its IP address.
           </Faq>
           <Faq q="How fast is it?">
-            As fast as the computer's upload speed. Every byte the phone downloads is uploaded by your computer. On the free
-            tunnel, expect around 10 Mbit/s; with your own domain or a server, it is much faster.
+            As fast as the computer's upload speed. Every byte the phone downloads is uploaded by your computer. With a
+            direct port forward to your domain it runs close to the computer's full upload speed.
           </Faq>
           <Faq q="Does the computer have to stay on?">
             Yes. The phone uses that computer's internet, so it must be on and awake. On macOS the server starts by
@@ -227,7 +223,7 @@ export function LandingPage() {
             TestFlight.
           </Faq>
           <Faq q="What does it cost?">
-            AgentMesh is free and self-hosted. The free Cloudflare tunnel and a free Neon database are enough for personal use.
+            AgentMesh is free and self-hosted. Your own domain and a free Neon database are enough for personal use.
           </Faq>
           <Faq q="Can I try it first?">
             Yes. <button type="button" onClick={openDemo} className="font-medium text-primary hover:underline">Open the demo</button>{' '}
@@ -484,7 +480,7 @@ function InstallTabs() {
               items={[
                 <>Install Docker Desktop and Git.</>,
                 <>Clone the project and generate keys and passwords (once).</>,
-                <>Start everything: server, dashboard, public tunnel and this computer as the exit node.</>,
+                <>Start everything: server, dashboard and this computer as the exit node.</>,
               ]}
             />
             <CopyField

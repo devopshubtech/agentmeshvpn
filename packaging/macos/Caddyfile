@@ -1,7 +1,7 @@
 # AgentMesh web front for the native macOS server (replaces the dashboard
 # nginx of the Docker setup). One HTTPS origin serves the dashboard, the API,
 # the exit-node relay and the agent endpoints, so a single public URL
-# (Cloudflare tunnel → https://localhost:13443) is enough for phones,
+# (your own domain → this Mac's port 13443) is enough for phones,
 # agents and the Vercel dashboard. @PREFIX@ is replaced by the installer.
 {
 	admin off
