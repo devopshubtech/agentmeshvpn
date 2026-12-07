@@ -67,7 +67,6 @@ function PairingCard({ deviceId, deviceName, canManage }: { deviceId: string; de
   const revoke = useRevokePairCode();
   const [code, setCode] = useState<PairCode | null>(null);
   const left = useCountdown(code?.expires_at);
-  useEffect(() => setCode(null), [deviceId]);
   const live = code && left > 0;
   return (
     <Card className="mt-6 p-5">
@@ -292,7 +291,7 @@ export function ConnectPage() {
         </div>
       )}
 
-      {selected && <PairingCard deviceId={selected.id} deviceName={selected.name} canManage={canManage} />}
+      {selected && <PairingCard key={selected.id} deviceId={selected.id} deviceName={selected.name} canManage={canManage} />}
 
       {selected && <ConnectedPhones deviceId={selected.id} deviceName={selected.name} />}
 
