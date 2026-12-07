@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 
 	"github.com/enfec/agentmesh/backend/internal/auth"
 	"github.com/enfec/agentmesh/backend/internal/commands"
@@ -34,6 +35,13 @@ func (s *Server) listDevices(w http.ResponseWriter, r *http.Request) error {
 	f := devices.Filter{Status: q.Get("status"), Connectivity: q.Get("connectivity"), Platform: q.Get("platform"), Query: q.Get("q")}
 	if !validStatus[f.Status] || !validConnectivity[f.Connectivity] || len(f.Platform) > 32 || len(f.Query) > 100 {
 		return httpx.BadRequest("invalid filter")
+	}
+	if v := q.Get("enrolled_via"); v != "" {
+		id, err := uuid.Parse(v)
+		if err != nil {
+			return httpx.BadRequest("invalid filter")
+		}
+		f.EnrolledVia = &id
 	}
 	items, next, err := s.Devices.List(r.Context(), p.OrgID, f, q.Get("cursor"), limit)
 	if err != nil {

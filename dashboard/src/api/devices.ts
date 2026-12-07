@@ -31,6 +31,20 @@ export function useDevices(params: DeviceListParams) {
   });
 }
 
+/**
+ * Devices registered with one enrollment token, checked every few seconds so a
+ * device shows up (and turns "connected") right after its install command runs.
+ */
+export function useEnrolledDevices(tokenId: string, enabled = true) {
+  return useQuery({
+    queryKey: ['devices', 'enrolled', tokenId] as const,
+    queryFn: ({ signal }) =>
+      api<ListResponse<Device>>('/devices', { query: { enrolled_via: tokenId, limit: 100 }, signal }),
+    refetchInterval: 5000,
+    enabled,
+  });
+}
+
 export function useDeviceSummary() {
   return useQuery({
     queryKey: qk.devices.summary(),

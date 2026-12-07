@@ -1,5 +1,6 @@
 // Package tunnel is the exit-node client engine used by the Android and iOS
-// control apps (bound with gomobile). It reads IP packets from the TUN file
+// control apps (bound with gomobile) and by the desktop client
+// (clients/desktop, see desktop.go). It reads IP packets from the TUN file
 // descriptor (Android VpnService, iOS NEPacketTunnelProvider utun), terminates TCP/UDP in a userspace stack (gVisor via tun2socks
 // core) and carries every flow over the AgentMesh relay to the chosen agent,
 // which dials the real destination. Traffic therefore exits from the agent's
@@ -39,6 +40,13 @@ import (
 const udpIdle = 60 * time.Second
 
 var debug = os.Getenv("AGENTMESH_TUNNEL_DEBUG") != ""
+
+// Set by the desktop client (desktop.go): where API and relay connections are
+// dialed (outside the tunnel) and the User-Agent they carry.
+var (
+	dialContext func(ctx context.Context, network, addr string) (net.Conn, error)
+	userAgent   = "agentmesh-android"
+)
 
 func debugf(format string, args ...any) {
 	if debug {
@@ -114,6 +122,7 @@ func httpClient(caPEM string) (*http.Client, error) {
 	return &http.Client{
 		Timeout: 30 * time.Second,
 		Transport: &http.Transport{
+			DialContext:         dialContext,
 			Proxy:               http.ProxyFromEnvironment,
 			TLSClientConfig:     &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12},
 			TLSHandshakeTimeout: 15 * time.Second,
@@ -137,7 +146,7 @@ func dialRelay(relayURL, ticket, caPEM string) (*relayConn, error) {
 	dctx, dcancel := context.WithTimeout(ctx, 20*time.Second)
 	ws, _, err := websocket.Dial(dctx, u, &websocket.DialOptions{
 		HTTPClient:      hc,
-		HTTPHeader:      http.Header{agentapi.RelayTicketHeader: {ticket}, "User-Agent": {"agentmesh-android"}},
+		HTTPHeader:      http.Header{agentapi.RelayTicketHeader: {ticket}, "User-Agent": {userAgent}},
 		Subprotocols:    []string{agentapi.RelaySubprotocol},
 		CompressionMode: websocket.CompressionDisabled,
 	})
@@ -168,13 +177,24 @@ func dialRelay(relayURL, ticket, caPEM string) (*relayConn, error) {
 // Start joins the relay with ticket and begins forwarding packets from the
 // TUN file descriptor fd. It returns once the tunnel is established.
 func (e *Engine) Start(fd int, relayURL, ticket, caPEM string, mtu int) error {
+	if mtu <= 0 {
+		mtu = 1500
+	}
+	return e.start(func() (device.Device, error) {
+		dev, err := openTUN(fd, mtu)
+		if err != nil {
+			return nil, fmt.Errorf("open tun fd: %w", err)
+		}
+		return dev, nil
+	}, relayURL, ticket, caPEM)
+}
+
+// start joins the relay, then opens the TUN device and the stack on it.
+func (e *Engine) start(open func() (device.Device, error), relayURL, ticket, caPEM string) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.running.Load() {
 		return errors.New("tunnel already running")
-	}
-	if mtu <= 0 {
-		mtu = 1500
 	}
 	e.up.Store(0)
 	e.down.Store(0)
@@ -186,10 +206,10 @@ func (e *Engine) Start(fd int, relayURL, ticket, caPEM string, mtu int) error {
 	if err != nil {
 		return err
 	}
-	dev, err := openTUN(fd, mtu)
+	dev, err := open()
 	if err != nil {
 		rc.close()
-		return fmt.Errorf("open tun fd: %w", err)
+		return err
 	}
 	stk, err := core.CreateStack(&core.Config{LinkEndpoint: dev, TransportHandler: &handler{e: e}})
 	if err != nil {

@@ -166,6 +166,8 @@ type Filter struct {
 	Connectivity string
 	Platform     string
 	Query        string
+	// EnrolledVia: only devices that enrolled with this enrollment token.
+	EnrolledVia *uuid.UUID
 }
 
 type cursor struct {
@@ -220,8 +222,9 @@ func (s *Service) List(ctx context.Context, orgID uuid.UUID, f Filter, cur strin
 		  AND ($4 = '' OR platform = $4)
 		  AND ($5::text IS NULL OR lower(name) LIKE $5 OR lower(hostname) LIKE $5)
 		  AND ($6::text IS NULL OR (name, id) > ($6, $7::uuid))
+		  AND ($9::uuid IS NULL OR enrolled_via = $9)
 		ORDER BY name, id
-		LIMIT $8`, orgID, f.Status, f.Connectivity, f.Platform, like, afterName, afterID, limit+1)
+		LIMIT $8`, orgID, f.Status, f.Connectivity, f.Platform, like, afterName, afterID, limit+1, f.EnrolledVia)
 	if err != nil {
 		return nil, nil, err
 	}

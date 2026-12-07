@@ -210,7 +210,7 @@ export function ConnectPage() {
     <>
       <PageHeader
         title="Connect a phone"
-        description="Phones that scan this QR code use this device's internet connection (and its IP address), from any network. No login needed on the phone."
+        description="Phones that scan this QR code use this device's internet connection (and its IP address), from any network. No login needed on the phone. Laptops (macOS, Windows, Linux) use the same link or 6-digit code with agentmesh-connect."
       />
 
       {exitDevices.length === 0 ? (

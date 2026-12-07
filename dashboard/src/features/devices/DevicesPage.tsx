@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { CheckCircle2, Clock, Monitor, Search, Wifi, WifiOff, X, type LucideIcon } from 'lucide-react';
+import { CheckCircle2, Clock, Monitor, RefreshCw, Search, Wifi, WifiOff, X, type LucideIcon } from 'lucide-react';
 import { useDeviceAction, useDevices, useDeviceSummary } from '@/api/devices';
 import type { Connectivity, Device, DeviceListParams, DeviceStatus } from '@/api/types';
 import { useCan } from '@/auth/context';
@@ -125,7 +125,22 @@ export function DevicesPage() {
 
   return (
     <>
-      <PageHeader title="Devices" description="Enrolled agents, their health and inventory." />
+      <PageHeader
+        title="Devices"
+        description="Enrolled agents, their health and inventory."
+        actions={
+          <Button
+            variant="outline"
+            icon={<RefreshCw className={cn('size-4', (devices.isFetching || summary.isFetching) && 'animate-spin')} />}
+            onClick={() => {
+              void devices.refetch();
+              void summary.refetch();
+            }}
+          >
+            Refresh
+          </Button>
+        }
+      />
 
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <SummaryCard

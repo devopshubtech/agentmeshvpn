@@ -24,9 +24,9 @@ e2e:              ## end-to-end test against the running stack
 	go test -tags e2e -count=1 -v ./tests/e2e
 
 lint:
-	gofmt -l backend agents protocols/agentapi tests
+	gofmt -l backend agents clients protocols/agentapi tests
 	go vet ./...
-	GOOS=windows go vet ./agents/...
+	GOOS=windows go vet ./agents/... ./clients/...
 
 proto:            ## regenerate protobuf code (needs buf + protoc-gen-go)
 	buf lint && buf generate

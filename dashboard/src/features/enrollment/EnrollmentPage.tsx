@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { KeyRound, Plus, Trash2 } from 'lucide-react';
+import { KeyRound, Monitor, Plus, Trash2 } from 'lucide-react';
 import { isApiError } from '@/api/client';
 import { useConfig } from '@/api/config';
 import {
@@ -20,6 +20,7 @@ import { Select } from '@/components/ui/select';
 import { Table, TBody, TD, TH, THead, TR, TableMessageRow } from '@/components/ui/table';
 import { RelativeTime } from '@/components/ui/time';
 import { toast } from '@/components/ui/toast-store';
+import { EnrolledDevices } from './EnrolledDevices';
 import { EXPIRY_OPTIONS, neverExpires, unixInstallCommand, windowsInstallCommand } from './install';
 
 function tokenState(t: EnrollmentToken): { label: string; tone: 'green' | 'gray' | 'red' | 'yellow' } {
@@ -164,7 +165,7 @@ function TokenCreatedDialog({ token, onClose }: { token: CreatedEnrollmentToken 
       onClose={onClose}
       size="lg"
       title="Enrollment token created"
-      footer={<Button onClick={onClose}>I have saved the token</Button>}
+      footer={<Button onClick={onClose}>Done</Button>}
     >
       {token && (
         <div className="flex flex-col gap-5">
@@ -209,6 +210,7 @@ function TokenCreatedDialog({ token, onClose }: { token: CreatedEnrollmentToken 
               </>
             )}
           </div>
+          <EnrolledDevices tokenId={token.id} />
         </div>
       )}
     </Dialog>
@@ -221,6 +223,7 @@ export function EnrollmentPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [created, setCreated] = useState<CreatedEnrollmentToken | null>(null);
   const [toRevoke, setToRevoke] = useState<EnrollmentToken | null>(null);
+  const [showDevices, setShowDevices] = useState<EnrollmentToken | null>(null);
   const items = useMemo(() => tokens.data?.pages.flatMap((p) => p.items) ?? [], [tokens.data]);
 
   return (
@@ -300,7 +303,15 @@ export function EnrollmentPage() {
                     <TD className="text-muted">
                       <RelativeTime value={t.created_at} />
                     </TD>
-                    <TD className="text-right">
+                    <TD className="text-right whitespace-nowrap">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        icon={<Monitor className="size-3.5" />}
+                        onClick={() => setShowDevices(t)}
+                      >
+                        Devices
+                      </Button>
                       {!t.revoked_at && (
                         <Button
                           variant="ghost"
@@ -335,6 +346,16 @@ export function EnrollmentPage() {
         }}
       />
       <TokenCreatedDialog token={created} onClose={() => setCreated(null)} />
+      <Dialog
+        open={!!showDevices}
+        onClose={() => setShowDevices(null)}
+        size="lg"
+        title={showDevices?.description || 'Enrollment token'}
+        description="Devices that registered with this token. The list refreshes by itself."
+        footer={<Button onClick={() => setShowDevices(null)}>Close</Button>}
+      >
+        {showDevices && <EnrolledDevices tokenId={showDevices.id} />}
+      </Dialog>
       <ConfirmDialog
         open={!!toRevoke}
         onClose={() => setToRevoke(null)}

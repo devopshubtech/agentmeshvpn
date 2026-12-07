@@ -93,7 +93,7 @@ Inventory = {
 
 | Method & path | Permission | Notes |
 |---|---|---|
-| `GET /v1/devices?status=&connectivity=&platform=&q=&limit=&cursor=` | devices.read | Sorted by name. `q` matches name or hostname (case-insensitive substring). |
+| `GET /v1/devices?status=&connectivity=&platform=&q=&enrolled_via=&limit=&cursor=` | devices.read | Sorted by name. `q` matches name or hostname (case-insensitive substring). `enrolled_via` = enrollment token id: only devices registered with it. |
 | `GET /v1/devices/summary` | devices.read | `{ "total": 5, "online": 3, "offline": 2, "pending": 1, "disabled": 0, "revoked": 0 }` (connectivity counts exclude revoked devices) |
 | `GET /v1/devices/{id}` | devices.read | → `Device` |
 | `PATCH /v1/devices/{id}` | devices.manage | `{ "name": "Server-01" }` → `Device` |

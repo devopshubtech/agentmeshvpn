@@ -4,6 +4,7 @@
 #   macOS    .tar.gz (amd64, arm64)        - agentmesh-agent + install.sh
 #   Linux    .tar.gz (amd64, arm64, armv7) - agentmesh-agent + install.sh
 #   Linux    .deb / .rpm (amd64, arm64, armv7)
+#   Laptop client agentmesh-connect: Windows .zip (with wintun.dll), macOS and Linux .tar.gz
 #   SHA256SUMS
 # Run inside golang:1.26 (see README "Release"):
 #   docker run --rm -v "$PWD:/src" -w /src golang:1.26 bash scripts/build-release.sh v0.2.0
@@ -16,7 +17,8 @@ export CGO_ENABLED=0 GOTOOLCHAIN=local
 LDFLAGS="-s -w -X github.com/enfec/agentmesh/agents/core.Version=${PKGVER}"
 
 command -v nfpm >/dev/null || go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.43.0
-command -v zip >/dev/null || (apt-get update -qq && apt-get install -y -qq zip >/dev/null)
+command -v zip >/dev/null || (apt-get update -qq && apt-get install -y -qq zip unzip >/dev/null)
+command -v unzip >/dev/null || (apt-get update -qq && apt-get install -y -qq unzip >/dev/null)
 
 build() { # goos goarch goarm pkg outname
   local goos=$1 goarch=$2 goarm=$3 pkg=$4 out=$5
@@ -50,6 +52,32 @@ for t in darwin/amd64/ darwin/arm64/ linux/amd64/ linux/arm64/ linux/arm/7; do
       ARCH=$arch VERSION=$PKGVER \
         nfpm package --config packaging/linux/nfpm.yaml --packager $fmt --target "$OUT/" >/dev/null
     done
+  fi
+done
+
+# ---- Laptop client (agentmesh-connect): uses an exit node from a computer,
+# like the phone app. Windows needs wintun.dll (https://www.wintun.net, pinned).
+WINTUN_VER=0.14.1
+WINTUN_SHA256=07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51
+mkdir -p dist/cache
+WZ=dist/cache/wintun-$WINTUN_VER.zip
+[ -s "$WZ" ] || curl -fsSL "https://www.wintun.net/builds/wintun-$WINTUN_VER.zip" -o "$WZ"
+echo "$WINTUN_SHA256  $WZ" | sha256sum -c - >/dev/null || { echo "wintun checksum mismatch" >&2; exit 1; }
+CLDFLAGS="-s -w -X main.Version=${PKGVER}"
+for t in windows/amd64 windows/arm64 darwin/amd64 darwin/arm64 linux/amd64 linux/arm64; do
+  IFS=/ read -r goos goarch <<<"$t"
+  d=dist/stage/connect-$goos-$goarch && rm -rf "$d" && mkdir -p "$d"
+  cp clients/desktop/README.md "$d/README.md"
+  if [ "$goos" = windows ]; then
+    echo ">> agentmesh-connect $t"
+    GOOS=$goos GOARCH=$goarch go build -trimpath -ldflags "$CLDFLAGS" -o "$d/agentmesh-connect.exe" ./clients/desktop
+    unzip -q -j -o "$WZ" "wintun/bin/$goarch/wintun.dll" "wintun/LICENSE.txt" -d "$d"
+    mv "$d/LICENSE.txt" "$d/wintun-LICENSE.txt"
+    (cd "$d" && zip -q -9 "../../../$OUT/agentmesh-connect_${PKGVER}_windows_${goarch}.zip" agentmesh-connect.exe wintun.dll wintun-LICENSE.txt README.md)
+  else
+    echo ">> agentmesh-connect $t"
+    GOOS=$goos GOARCH=$goarch go build -trimpath -ldflags "$CLDFLAGS" -o "$d/agentmesh-connect" ./clients/desktop
+    tar -C "$d" -czf "$OUT/agentmesh-connect_${PKGVER}_${goos}_${goarch}.tar.gz" agentmesh-connect README.md
   fi
 done
 

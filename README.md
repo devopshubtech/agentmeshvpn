@@ -93,6 +93,19 @@ Other details:
 - **Network changes:** when the phone switches between Wi-Fi and mobile data, or the link to the computer drops, the app reconnects in the background. The VPN stays on, so apps don't lose their network.
 - **Public address:** set your own domain as `AM_PUBLIC_GATEWAY_URL` in `infrastructure/docker/.env` and point it at this computer's port 13443; you manage the domain. The start script publishes it to a private GitHub gist, so typed 6-digit codes find the server and **old QR codes keep working** if you move to another domain.
 
+## 💻 Use an exit node from a laptop (macOS, Windows, Linux)
+
+Laptops connect the same way phones do, with **agentmesh-connect**: the same QR link or 6-digit code from **Connect a phone**, and the same exit nodes. For example, people in Bangalore can use `hydnode1` in Hyderabad from their MacBook or Windows laptop, and websites see Hyderabad's IP.
+
+1. Download `agentmesh-connect_<version>_<os>_<arch>` (`.zip` for Windows, `.tar.gz` for macOS and Linux) from the [Releases page](https://github.com/devopshubtech/AgentMesh/releases/latest) and unpack it. On Windows keep `wintun.dll` next to the `.exe`.
+2. In the dashboard, open **Connect a phone**, pick the exit node (for example `hydnode1`) and copy the link, or create a 6-digit code.
+3. Run it as administrator, with the link in quotes:
+   - macOS / Linux: `sudo ./agentmesh-connect "https://vpn.example.com/join.html#k=..."`
+   - Windows (PowerShell as administrator): `.\agentmesh-connect.exe "https://vpn.example.com/join.html#k=..."`
+4. It prints the exit node and your new public IP. **Ctrl+C** disconnects and restores the network settings. Next time, `agentmesh-connect` alone reconnects.
+
+All internet traffic and DNS go through the exit node; the local network (printers, NAS) stays direct, and IPv6 is blocked while connected so it cannot leak. If the link asks for approval, the computer waits until the owner approves it. Details: [clients/desktop/README.md](clients/desktop/README.md).
+
 A cross-platform device management and secure remote-access platform. You install a lightweight **agent** on each device. The agent dials **out** to a Go **control plane**, so the device never needs an inbound port. You manage the fleet from a **web dashboard** or the **Android app**.
 
 - **Design:** [docs/architecture.md](docs/architecture.md) covers all 20 architecture sections. It also has an **Implementation notes** section recording where the MVP differs from the original plan.
@@ -208,7 +221,7 @@ This installs `/usr/local/bin/agentmesh-agent` and the systemd unit `agentmesh-a
 
 This installs `C:\Program Files\AgentMesh` and the `AgentMesh` service, and stores state in `C:\ProgramData\AgentMesh` (ACL: SYSTEM and Administrators only; key encrypted with DPAPI).
 
-3. If the token did not auto-approve, approve the device in **Devices**. The agent connects within about 15 seconds.
+3. The token's dialog (or **Devices** next to the token later) lists every device registered with it and refreshes by itself; use **Refresh** to check at once. A device shows **Connected** within about 15 seconds of the command finishing. If the token did not auto-approve, it shows **Waiting for approval** with an **Approve** button.
 
 Other agent commands: `status`, `run` (foreground), `enroll --force` (new identity), `uninstall [--purge]`, `version`.
 

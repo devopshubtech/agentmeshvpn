@@ -162,6 +162,8 @@ export interface DeviceListParams {
   connectivity?: Connectivity | '';
   platform?: string;
   q?: string;
+  /** Enrollment token id: only devices registered with it. */
+  enrolled_via?: string;
   limit?: number;
 }
 
