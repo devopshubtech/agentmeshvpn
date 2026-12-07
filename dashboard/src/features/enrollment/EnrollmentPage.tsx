@@ -183,7 +183,7 @@ function TokenCreatedDialog({ token, onClose }: { token: CreatedEnrollmentToken 
                   onChange={(e) => setExitNode(e.target.checked)}
                 />
                 <Checkbox
-                  label="Include --ca-file (self-signed gateway CA)"
+                  label="Server uses its own certificate (not needed for a public HTTPS address)"
                   checked={withCa}
                   onChange={(e) => setWithCa(e.target.checked)}
                 />
@@ -200,11 +200,11 @@ function TokenCreatedDialog({ token, onClose }: { token: CreatedEnrollmentToken 
             ) : (
               <>
                 <CopyField
-                  label="macOS / Linux (run in Terminal; asks for your password)"
+                  label="macOS / Linux: paste in Terminal (downloads and installs the agent; asks for this computer's login password)"
                   value={unixInstallCommand(gateway, token.token, opts)}
                 />
                 <CopyField
-                  label="Windows (run in an elevated PowerShell)"
+                  label="Windows: paste in PowerShell opened with “Run as administrator” (downloads and installs the agent)"
                   value={windowsInstallCommand(gateway, token.token, opts)}
                 />
               </>
