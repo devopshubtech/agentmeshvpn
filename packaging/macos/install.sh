@@ -12,7 +12,8 @@
 #                                                  forward or your own reverse proxy) at this Mac's
 #                                                  port 13443. Without it the server is LAN only.
 #   ./install.sh --no-exit-node                    do not make this Mac the exit node
-#   ./install.sh --exit-nodes N                    number of exit nodes on this Mac (default and minimum 4: <name>-exit-1..4)
+#   ./install.sh --exit-nodes N                    number of exit nodes on this Mac (minimum 4: <name>-exit-1..N);
+#                                                  asked on the first install, then remembered
 #   ./install.sh --reset-exit-nodes                register the exit nodes again (new identities)
 #   ./install.sh --rendezvous-token <github-token> publish the public URL to the app's rendezvous gist
 #                [--rendezvous-gist <id>]           (for 6-digit codes; token needs only the "gist" scope)
@@ -38,7 +39,7 @@ DEFAULT_RENDEZVOUS_GIST=9b876c950f541c735c8a817c96362ca9
 die() { echo "error: $*" >&2; exit 1; }
 say() { printf '\n>> %s\n' "$*"; }
 
-PUBLIC_URL="" AGENT_TOKEN="" DATABASE_URL="" UNINSTALL="" PURGE="" RDV_TOKEN="" RDV_GIST="" SET_ADMIN="" NO_EXIT="" RESET_EXIT="" EXIT_NODES=${AM_EXIT_NODES:-4}
+PUBLIC_URL="" AGENT_TOKEN="" DATABASE_URL="" UNINSTALL="" PURGE="" RDV_TOKEN="" RDV_GIST="" SET_ADMIN="" NO_EXIT="" RESET_EXIT="" EXIT_NODES=${AM_EXIT_NODES:-}
 ARGS=("$@")
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -168,6 +169,9 @@ if [ ! -f "$ENVF" ]; then
     if [ -z "$DATABASE_URL" ]; then
       read -r -p "  Postgres URL (e.g. Neon direct/unpooled connection string): " DATABASE_URL
     fi
+    if [ -z "$EXIT_NODES" ] && [ -z "$NO_EXIT" ]; then
+      read -r -p "  Number of exit nodes on this Mac (phones fail over between them; minimum 4) [4]: " EXIT_NODES
+    fi
     if [ -z "$PUBLIC_URL" ]; then
       echo "  Public address: your own domain, pointed at this Mac's port 13443 (you manage the DNS / proxy)."
       read -r -p "  Public URL, e.g. https://vpn.example.com (Enter = LAN only, set it later with --public-url): " PUBLIC_URL
@@ -248,6 +252,13 @@ if ! grep -q '^AGENTMESH_USER_TOKEN_KEY=' "$ENVF"; then
   as_user "$PREFIX/bin/amctl" keygen | grep '^AGENTMESH_' >> "$ENVF"
   say "generated signing keys"
 fi
+# Number of exit nodes: --exit-nodes, else the remembered one, else the ones
+# an older install created, else 4. Never fewer than 4 (failover).
+if [ -z "$EXIT_NODES" ]; then EXIT_NODES=$(get_env AM_EXIT_NODES); fi
+if [ -z "$EXIT_NODES" ]; then EXIT_NODES=$(find "$LAUNCHD_DIR" -maxdepth 1 -name 'com.agentmesh.exit[0-9]*.plist' 2>/dev/null | wc -l | tr -d ' '); fi
+case "$EXIT_NODES" in ""|*[!0-9]*) EXIT_NODES=4 ;; esac
+[ "$EXIT_NODES" -ge 4 ] || EXIT_NODES=4
+set_env AM_EXIT_NODES "$EXIT_NODES"
 chown "$RUN_USER:$RUN_GROUP" "$ENVF"; chmod 600 "$ENVF"
 
 # ---- TLS certificate (AgentMesh CA; re-issued when the LAN IP or the public
@@ -348,8 +359,6 @@ AGENT_CONF="${AM_AGENT_STATE:-/Library/Application Support/AgentMesh}/agent.json
 exit_nodes() { # N exit agents on this Mac, each its own launchd service and its own name
   local n=1 host name S names tok cmd
   # Failover needs several nodes, so there are always at least 4.
-  case "$EXIT_NODES" in ""|*[!0-9]*) EXIT_NODES=4 ;; esac
-  [ "$EXIT_NODES" -ge 4 ] || EXIT_NODES=4
   host=$(hostname -s)
   names=$(as_user env AGENTMESH_DATABASE_URL="$(get_env AGENTMESH_DATABASE_URL)" "$PREFIX/bin/amctl" device-names 2>/dev/null || true)
   while [ "$n" -le "$EXIT_NODES" ]; do
@@ -368,6 +377,13 @@ exit_nodes() { # N exit agents on this Mac, each its own launchd service and its
     write_plist "exit$n" "$cmd"
     svc_start "exit$n"
     n=$((n+1))
+  done
+  # Fewer than before: stop the extra ones (they show offline in the dashboard; delete them there).
+  for f in "$LAUNCHD_DIR"/com.agentmesh.exit[0-9]*.plist; do
+    [ -f "$f" ] || continue
+    n=${f##*com.agentmesh.exit}; n=${n%.plist}
+    case "$n" in *[!0-9]*) continue ;; esac
+    if [ "$n" -gt "$EXIT_NODES" ]; then say "removing exit node $host-exit-$n"; svc_stop "exit$n"; rm -f "$f"; fi
   done
 }
 
