@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import QRCode from 'qrcode';
-import { KeyRound, Link2, QrCode, Smartphone, Trash2 } from 'lucide-react';
+import { Download, KeyRound, Laptop, Link2, QrCode, Smartphone, Trash2 } from 'lucide-react';
 import {
   useConnectKeys,
   useCreateConnectKey,
@@ -23,10 +23,92 @@ import { EmptyState, ErrorState, Spinner } from '@/components/ui/feedback';
 import { Field, Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
+import { Tabs } from '@/components/ui/tabs';
 import { RelativeTime } from '@/components/ui/time';
 import { toast } from '@/components/ui/toast-store';
 
 const APK_URL = 'https://github.com/devopshubtech/AgentMesh/releases/latest/download/agentmesh-control.apk';
+
+const RELEASES = 'https://github.com/devopshubtech/AgentMesh/releases/latest/download';
+
+/** agentmesh-connect downloads for laptops and PCs. */
+const LAPTOP_DOWNLOADS = [
+  { label: 'Windows (64-bit)', file: 'agentmesh-connect_windows_amd64.zip' },
+  { label: 'Windows (ARM)', file: 'agentmesh-connect_windows_arm64.zip' },
+  { label: 'Mac (Apple Silicon M1–M4)', file: 'agentmesh-connect_darwin_arm64.tar.gz' },
+  { label: 'Mac (Intel)', file: 'agentmesh-connect_darwin_amd64.tar.gz' },
+  { label: 'Linux (64-bit)', file: 'agentmesh-connect_linux_amd64.tar.gz' },
+  { label: 'Linux (ARM64)', file: 'agentmesh-connect_linux_arm64.tar.gz' },
+];
+
+type Mode = 'phone' | 'laptop';
+
+const MODES = [
+  {
+    value: 'phone',
+    label: (
+      <>
+        <Smartphone className="size-4" aria-hidden /> Phone
+      </>
+    ),
+  },
+  {
+    value: 'laptop',
+    label: (
+      <>
+        <Laptop className="size-4" aria-hidden /> Laptop / PC
+      </>
+    ),
+  },
+] as const;
+
+function CommandLine({ title, command }: { title: string; command: string }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="text-xs font-medium text-muted">{title}</div>
+      <div className="flex items-center gap-2">
+        <Input readOnly value={command} className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
+        <CopyButton text={command} label="Copy" />
+      </div>
+    </div>
+  );
+}
+
+/** What a laptop user does with a link: download agentmesh-connect and run it once. */
+function LaptopSteps({ link, deviceName }: { link: string; deviceName?: string }) {
+  return (
+    <div className="flex w-full flex-col gap-4 text-left text-sm">
+      <div>
+        <div className="font-semibold">1. Download AgentMesh Connect on the laptop</div>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {LAPTOP_DOWNLOADS.map((d) => (
+            <a
+              key={d.file}
+              href={`${RELEASES}/${d.file}`}
+              className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-xs hover:bg-subtle"
+            >
+              <Download className="size-3.5" aria-hidden /> {d.label}
+            </a>
+          ))}
+        </div>
+        <p className="mt-1 text-xs text-muted">Unzip it. On Windows keep wintun.dll next to agentmesh-connect.exe.</p>
+      </div>
+      <div className="flex flex-col gap-2">
+        <div className="font-semibold">2. Run it with this link</div>
+        <CommandLine title="Mac / Linux (Terminal, in the unzipped folder)" command={`sudo ./agentmesh-connect "${link}"`} />
+        <CommandLine
+          title="Windows (PowerShell → Run as administrator, in the unzipped folder)"
+          command={`.\\agentmesh-connect.exe "${link}"`}
+        />
+      </div>
+      <p className="text-xs text-muted">
+        The laptop's internet now goes through <span className="font-medium text-fg">{deviceName}</span> and shows its IP
+        address. Press Ctrl+C to disconnect. Next time just run <span className="font-mono">agentmesh-connect</span> again
+        (it remembers the link). The 6-digit code below also works instead of the link.
+      </p>
+    </div>
+  );
+}
 
 const EXPIRY = [
   { value: '0', label: 'Never expires' },
@@ -78,7 +160,8 @@ function PairingCard({ deviceId, deviceName, canManage }: { deviceId: string; de
           <p className="mt-1 max-w-xl text-sm text-muted">
             No camera needed. In the app tap <span className="font-medium text-fg">Connect to remote server</span> and type
             the code. It works on mobile data or any Wi-Fi, for any number of phones, for 15 minutes. Each phone keeps its
-            own link afterwards (listed below).
+            own link afterwards (listed below). On a laptop run{' '}
+            <span className="font-mono text-fg">agentmesh-connect &lt;code&gt;</span> (with sudo on Mac/Linux).
           </p>
         </div>
         {live ? (
@@ -123,11 +206,11 @@ function ConnectedPhones({ deviceId, deviceName }: { deviceId: string; deviceNam
   return (
     <Card className="mt-6">
       <div className="flex items-center gap-2 px-4 pt-4 font-semibold">
-        <Smartphone className="size-4" aria-hidden /> Phones connected to {deviceName} now
+        <Smartphone className="size-4" aria-hidden /> Phones and laptops connected to {deviceName} now
         <Badge tone={live.length ? 'green' : 'gray'}>{live.length}</Badge>
       </div>
       {live.length === 0 ? (
-        <div className="p-4 text-sm text-muted">No phone is connected right now.</div>
+        <div className="p-4 text-sm text-muted">Nothing is connected right now.</div>
       ) : (
         <Table>
           <THead>
@@ -143,7 +226,7 @@ function ConnectedPhones({ deviceId, deviceName }: { deviceId: string; deviceNam
           <TBody>
             {live.map((s) => (
               <TR key={s.id}>
-                <TD className="font-medium">{s.client_label || 'Unknown phone'}</TD>
+                <TD className="font-medium">{s.client_label || 'Unknown device'}</TD>
                 <TD className="font-mono text-xs">{s.client_ip || '—'}</TD>
                 <TD>{s.connect_key_label ?? (s.user.email ? `signed in: ${s.user.email}` : '—')}</TD>
                 <TD>
@@ -192,12 +275,13 @@ export function ConnectPage() {
   const [expiry, setExpiry] = useState('0');
   const [created, setCreated] = useState<CreatedConnectKey | null>(null);
   const [revoking, setRevoking] = useState<string | null>(null);
+  const [mode, setMode] = useState<Mode>('phone');
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!selected) return;
     create.mutate(
-      { deviceId: selected.id, label: label.trim() || 'Phone link', expiresInS: Number(expiry) },
+      { deviceId: selected.id, label: label.trim() || (mode === 'laptop' ? 'Laptop link' : 'Phone link'), expiresInS: Number(expiry) },
       { onSuccess: (k) => setCreated(k) },
     );
   };
@@ -208,14 +292,18 @@ export function ConnectPage() {
   return (
     <>
       <PageHeader
-        title="Connect a phone"
-        description="Phones that scan this QR code use this device's internet connection (and its IP address), from any network. No login needed on the phone. Laptops (macOS, Windows, Linux) use the same link or 6-digit code with agentmesh-connect."
+        title="Connect a phone or laptop"
+        description="Phones and laptops (Windows, Mac, Linux) connected here use this device's internet connection (and its IP address), from any network. No login needed on them."
       />
+
+      <div className="mb-4">
+        <Tabs idPrefix="connect-mode" tabs={MODES} value={mode} onChange={setMode} />
+      </div>
 
       {exitDevices.length === 0 ? (
         <EmptyState
           icon={<Smartphone className="size-5" />}
-          title="No device allows phone connections yet"
+          title="No device allows phone or laptop connections yet"
           description="Install the agent with --enable-exit-node (or set allow_exit_node in its policy), then come back."
         />
       ) : (
@@ -243,22 +331,35 @@ export function ConnectPage() {
                   {selected.name} is offline. Phones can connect once it is back online.
                 </p>
               )}
-              <Field label="Name for this link" hint="For your reference, e.g. Family, Office, Ramesh's phone.">
+              <Field label="Name for this link" hint="For your reference, e.g. Family, Office, Bangalore laptops.">
                 {(id) => <Input id={id} value={label} maxLength={100} onChange={(e) => setLabel(e.target.value)} placeholder="Phone link" />}
               </Field>
               <Field label="Valid for">
                 {(id) => <Select id={id} value={expiry} onChange={(e) => setExpiry(e.target.value)} options={EXPIRY} />}
               </Field>
               <div>
-                <Button type="submit" icon={<QrCode className="size-4" />} loading={create.isPending} disabled={!selected || !canManage}>
-                  Create connect QR code
+                <Button
+                  type="submit"
+                  icon={mode === 'laptop' ? <Link2 className="size-4" /> : <QrCode className="size-4" />}
+                  loading={create.isPending}
+                  disabled={!selected || !canManage}
+                >
+                  {mode === 'laptop' ? 'Create laptop link' : 'Create connect QR code'}
                 </Button>
               </div>
             </form>
           </Card>
 
           <Card className="flex flex-col items-center gap-4 p-5 text-center">
-            {created ? (
+            {created && mode === 'laptop' ? (
+              <>
+                <LaptopSteps link={created.link} deviceName={selected?.name} />
+                <p className="text-xs text-muted">
+                  Shown once — create a new one if you lose it. Anyone with this link can use {selected?.name}'s internet
+                  until you revoke it.
+                </p>
+              </>
+            ) : created ? (
               <>
                 <QrImage text={created.link} />
                 <div className="text-sm">
@@ -283,8 +384,12 @@ export function ConnectPage() {
               </>
             ) : (
               <div className="flex flex-1 flex-col items-center justify-center gap-2 py-10 text-muted">
-                <QrCode className="size-10" aria-hidden />
-                <div className="text-sm">Create a link to show its QR code here.</div>
+                {mode === 'laptop' ? <Laptop className="size-10" aria-hidden /> : <QrCode className="size-10" aria-hidden />}
+                <div className="text-sm">
+                  {mode === 'laptop'
+                    ? 'Create a link to see the download and the command to run on the laptop.'
+                    : 'Create a link to show its QR code here.'}
+                </div>
               </div>
             )}
           </Card>
@@ -314,7 +419,7 @@ export function ConnectPage() {
                 <tr>
                   <TH>Name</TH>
                   <TH>Status</TH>
-                  <TH>Phones now</TH>
+                  <TH>Connected now</TH>
                   <TH>Times used</TH>
                   <TH>Last used</TH>
                   <TH>Created</TH>

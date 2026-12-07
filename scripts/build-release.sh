@@ -74,10 +74,13 @@ for t in windows/amd64 windows/arm64 darwin/amd64 darwin/arm64 linux/amd64 linux
     unzip -q -j -o "$WZ" "wintun/bin/$goarch/wintun.dll" "wintun/LICENSE.txt" -d "$d"
     mv "$d/LICENSE.txt" "$d/wintun-LICENSE.txt"
     (cd "$d" && zip -q -9 "../../../$OUT/agentmesh-connect_${PKGVER}_windows_${goarch}.zip" agentmesh-connect.exe wintun.dll wintun-LICENSE.txt README.md)
+    # Version-less copy: the dashboard links releases/latest/download/<this name>.
+    cp "$OUT/agentmesh-connect_${PKGVER}_windows_${goarch}.zip" "$OUT/agentmesh-connect_windows_${goarch}.zip"
   else
     echo ">> agentmesh-connect $t"
     GOOS=$goos GOARCH=$goarch go build -trimpath -ldflags "$CLDFLAGS" -o "$d/agentmesh-connect" ./clients/desktop
     tar -C "$d" -czf "$OUT/agentmesh-connect_${PKGVER}_${goos}_${goarch}.tar.gz" agentmesh-connect README.md
+    cp "$OUT/agentmesh-connect_${PKGVER}_${goos}_${goarch}.tar.gz" "$OUT/agentmesh-connect_${goos}_${goarch}.tar.gz"
   fi
 done
 
