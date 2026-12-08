@@ -69,18 +69,24 @@
     var unixUrls = tries('$F').map(function (u) { return '"' + u + '"'; }).join(' ');
     var unix =
       'mkdir -p ~/agentmesh-connect && cd ~/agentmesh-connect && F=' + unixFile + ' && rm -f "$F" && ' +
-      'for u in ' + unixUrls + '; do tar -tzf "$F" >/dev/null 2>&1 && break; curl -fL --http1.1 --connect-timeout 20 -C - -o "$F" "$u" || sleep 2; done; ' +
-      'tar -xzf "$F" && sudo ./agentmesh-connect ' + quoted;
+      // Ubuntu and Debian desktops may have wget but not curl.
+      'g() { if command -v curl >/dev/null; then curl -fsL --http1.1 --connect-timeout 20 -C - -o "$F" "$1"; else wget -q -c -T 20 -O "$F" "$1"; fi; } && ' +
+      'echo "Downloading AgentMesh Connect..." && ' +
+      'for u in ' + unixUrls + '; do tar -tzf "$F" >/dev/null 2>&1 && break; g "$u" 2>/dev/null || sleep 2; done; ' +
+      'if tar -xzf "$F" 2>/dev/null; then sudo ./agentmesh-connect ' + quoted +
+      '; else echo "Download failed. Check your internet connection and run the same command again."; fi';
     $('cmd-unix-mac').value = unix;
     $('cmd-unix-linux').value = unix;
     var winUrls = tries('$f').map(function (u) { return '"' + u + '"'; }).join(',');
     $('cmd-windows').value =
       '$d="$HOME\\agentmesh-connect"; New-Item -ItemType Directory -Force $d | Out-Null; cd $d; ' +
       '$a = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "amd64" }; $f = "agentmesh-connect_windows_$a.zip"; ' +
-      'Remove-Item -Force -ErrorAction SilentlyContinue $f, agentmesh-connect.exe; ' +
+      'Remove-Item -Force -ErrorAction SilentlyContinue $f, agentmesh-connect.exe; $ProgressPreference = "SilentlyContinue"; ' +
+      'Write-Host "Downloading AgentMesh Connect..."; ' +
       'foreach ($u in ' + winUrls + ') { if (Test-Path agentmesh-connect.exe) { break }; ' +
-      'curl.exe -fL --http1.1 --connect-timeout 20 -C - -o $f $u; try { Expand-Archive -Force $f . -ErrorAction Stop } catch { Start-Sleep 2 } }; ' +
-      'Get-ChildItem | Unblock-File; .\\agentmesh-connect.exe ' + quoted;
+      'curl.exe -fsL --http1.1 --connect-timeout 20 -C - -o $f $u 2>$null; try { Expand-Archive -Force $f . -ErrorAction Stop } catch { Start-Sleep 2 } }; ' +
+      'if (Test-Path agentmesh-connect.exe) { Get-ChildItem | Unblock-File; .\\agentmesh-connect.exe ' + quoted +
+      ' } else { Write-Host "Download failed. Check your internet connection and run the same command again." }';
     $('cmd-manual').value = 'sudo ./agentmesh-connect ' + quoted;
   }
 
