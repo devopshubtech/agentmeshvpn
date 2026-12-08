@@ -172,6 +172,7 @@ function route(path: string, opts: RequestOptions): unknown {
   }
 
   // ---------------------------------------------------------------- phone connections
+  if (a === 'access' && !b) return list([]);
   if (a === 'devices' && b && c === 'connect-keys') {
     device(b);
     if (method === 'POST') {

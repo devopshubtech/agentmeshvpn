@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import QRCode from 'qrcode';
-import { Download, KeyRound, Laptop, Link2, QrCode, Smartphone, Trash2 } from 'lucide-react';
+import { Check, Download, KeyRound, Laptop, Link2, QrCode, ShieldQuestion, Smartphone, Trash2, X } from 'lucide-react';
 import {
   useConnectKeys,
   useCreateConnectKey,
   useCreatePairCode,
+  useDecideAccess,
+  usePendingAccess,
   useRevokeConnectKey,
   useRevokePairCode,
   type CreatedConnectKey,
@@ -20,7 +22,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/dialog';
 import { EmptyState, ErrorState, Spinner } from '@/components/ui/feedback';
-import { Field, Input } from '@/components/ui/input';
+import { Checkbox, Field, Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { Tabs } from '@/components/ui/tabs';
@@ -71,6 +73,72 @@ function CommandLine({ title, command }: { title: string; command: string }) {
         <CopyButton text={command} label="Copy" />
       </div>
     </div>
+  );
+}
+
+/** Phones and laptops that opened a link and wait for the owner to let them in. */
+function ApprovalRequests({ canManage }: { canManage: boolean }) {
+  const pending = usePendingAccess(canManage);
+  const decide = useDecideAccess();
+  const items = pending.data?.items ?? [];
+  if (!canManage || items.length === 0) return null;
+  return (
+    <Card className="mb-6 border-amber-300 dark:border-amber-800">
+      <div className="flex items-center gap-2 px-4 pt-4 font-semibold">
+        <ShieldQuestion className="size-4" aria-hidden /> Waiting for your approval ({items.length})
+      </div>
+      <p className="px-4 pt-1 text-sm text-muted">
+        These phones and laptops opened one of your links. They connect as soon as you approve them.
+      </p>
+      <Table>
+        <THead>
+          <tr>
+            <TH>Device</TH>
+            <TH>Wants to use</TH>
+            <TH>Link</TH>
+            <TH>IP address</TH>
+            <TH>Asked</TH>
+            <TH />
+          </tr>
+        </THead>
+        <TBody>
+          {items.map((a) => (
+            <TR key={a.id}>
+              <TD className="font-medium">{a.person_name || a.name || 'Unknown device'}</TD>
+              <TD>{a.device_name}</TD>
+              <TD>{a.key_label}</TD>
+              <TD className="font-mono text-xs">{a.ip}</TD>
+              <TD>
+                <RelativeTime value={a.created_at} />
+              </TD>
+              <TD>
+                <div className="flex justify-end gap-2">
+                  <Button
+                    size="sm"
+                    icon={<Check className="size-4" />}
+                    loading={decide.isPending && decide.variables?.id === a.id && decide.variables.op === 'approve'}
+                    onClick={() =>
+                      decide.mutate({ id: a.id, op: 'approve' }, { onSuccess: () => toast.success('Approved. It connects now.') })
+                    }
+                  >
+                    Approve
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon={<X className="size-4" />}
+                    loading={decide.isPending && decide.variables?.id === a.id && decide.variables.op === 'deny'}
+                    onClick={() => decide.mutate({ id: a.id, op: 'deny' })}
+                  >
+                    Deny
+                  </Button>
+                </div>
+              </TD>
+            </TR>
+          ))}
+        </TBody>
+      </Table>
+    </Card>
   );
 }
 
@@ -276,12 +344,13 @@ export function ConnectPage() {
   const [created, setCreated] = useState<CreatedConnectKey | null>(null);
   const [revoking, setRevoking] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>('phone');
+  const [requireApproval, setRequireApproval] = useState(true);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!selected) return;
     create.mutate(
-      { deviceId: selected.id, label: label.trim() || (mode === 'laptop' ? 'Laptop link' : 'Phone link'), expiresInS: Number(expiry) },
+      { deviceId: selected.id, label: label.trim() || (mode === 'laptop' ? 'Laptop link' : 'Phone link'), expiresInS: Number(expiry), requireApproval },
       { onSuccess: (k) => setCreated(k) },
     );
   };
@@ -295,6 +364,8 @@ export function ConnectPage() {
         title="Connect a phone or laptop"
         description="Phones and laptops (Windows, Mac, Linux) connected here use this device's internet connection (and its IP address), from any network. No login needed on them."
       />
+
+      <ApprovalRequests canManage={canManage} />
 
       <div className="mb-4">
         <Tabs idPrefix="connect-mode" tabs={MODES} value={mode} onChange={setMode} />
@@ -337,6 +408,11 @@ export function ConnectPage() {
               <Field label="Valid for">
                 {(id) => <Select id={id} value={expiry} onChange={(e) => setExpiry(e.target.value)} options={EXPIRY} />}
               </Field>
+              <Checkbox
+                label="I approve each new phone or laptop before it can connect"
+                checked={requireApproval}
+                onChange={(e) => setRequireApproval(e.target.checked)}
+              />
               <div>
                 <Button
                   type="submit"
