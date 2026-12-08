@@ -10,24 +10,65 @@
 </head>
 <body>
   <main>
-    <h1>Connect this phone</h1>
-    <p class="lead">Use the internet connection of an AgentMesh device from anywhere, on mobile data or any Wi-Fi.</p>
+    <h1>Connect with AgentMesh</h1>
+    <p class="lead">Use the internet connection of an AgentMesh device from anywhere, on mobile data or any Wi-Fi. No account needed.</p>
 
-    <a id="open" class="btn primary" href="#">Open in AgentMesh app</a>
-    <a class="btn" href="https://github.com/devopshubtech/AgentMesh/releases/latest/download/agentmesh-control.apk">Download the Android app</a>
+    <div class="tabs" role="tablist">
+      <button id="tab-laptop" role="tab" type="button">Laptop / PC</button>
+      <button id="tab-phone" role="tab" type="button">Phone</button>
+    </div>
 
-    <ol>
-      <li>Install the app (first time only), then tap <b>Open in AgentMesh app</b>.</li>
-      <li>In the app, tap <b>Connect</b> and allow the VPN request.</li>
-    </ol>
+    <section id="laptop" hidden>
+      <h2>Copy this command and run it</h2>
+      <div id="run-mac" class="run">
+        <p><b>Mac:</b> open <b>Terminal</b> (press ⌘ Space, type Terminal), paste this and press Enter. Type your Mac password when asked (it stays invisible while you type).</p>
+        <textarea id="cmd-unix-mac" readonly rows="6"></textarea>
+        <button class="btn primary copy" type="button" data-copy="cmd-unix-mac">Copy command</button>
+      </div>
+      <div id="run-windows" class="run">
+        <p><b>Windows:</b> click <b>Start</b>, type <b>PowerShell</b>, choose <b>Run as administrator</b>, paste this and press Enter.</p>
+        <textarea id="cmd-windows" readonly rows="6"></textarea>
+        <button class="btn primary copy" type="button" data-copy="cmd-windows">Copy command</button>
+      </div>
+      <div id="run-linux" class="run">
+        <p><b>Linux:</b> open a terminal, paste this and press Enter.</p>
+        <textarea id="cmd-unix-linux" readonly rows="6"></textarea>
+        <button class="btn primary copy" type="button" data-copy="cmd-unix-linux">Copy command</button>
+      </div>
+      <p class="hint">It downloads AgentMesh Connect (about 4 MB) and connects. Nothing else is installed.</p>
+      <ol>
+        <li>If it says <b>Waiting for the owner to approve</b>, leave the window open: it connects once the owner approves you.</li>
+        <li>While it runs, all your internet goes through that device and shows its IP address.</li>
+        <li>Press <b>Ctrl+C</b> (or close the window) to disconnect. To connect again later, run the same command.</li>
+      </ol>
+      <button id="show-all" class="link" type="button">Using a different computer? Show all commands</button>
 
-    <details>
-      <summary>Link not opening the app?</summary>
-      <p>Copy this code and paste it in the app under <b>Connect to remote server → Paste link</b>:</p>
-      <textarea id="code" readonly rows="4"></textarea>
-      <button id="copy" class="btn" type="button">Copy code</button>
-    </details>
-    <p id="error" class="error" hidden>This link is incomplete. Ask for a new QR code.</p>
+      <details>
+        <summary>Prefer to download it yourself?</summary>
+        <div id="dl-list" class="dl-list"></div>
+        <p class="hint">Unzip it, open a terminal in that folder (Windows: PowerShell as administrator) and run:</p>
+        <textarea id="cmd-manual" readonly rows="4"></textarea>
+        <button class="btn copy" type="button" data-copy="cmd-manual">Copy</button>
+        <p class="hint">On Windows keep wintun.dll next to agentmesh-connect.exe and use <code>.\agentmesh-connect.exe</code> instead of <code>sudo ./agentmesh-connect</code>.</p>
+      </details>
+    </section>
+
+    <section id="phone" hidden>
+      <a id="open" class="btn primary" href="#">Open in AgentMesh app</a>
+      <a class="btn" href="https://github.com/devopshubtech/AgentMesh/releases/latest/download/agentmesh-control.apk">Download the Android app</a>
+      <ol>
+        <li>Install the app (first time only), then tap <b>Open in AgentMesh app</b>.</li>
+        <li>In the app, tap <b>Connect</b> and allow the VPN request.</li>
+      </ol>
+      <details>
+        <summary>Link not opening the app?</summary>
+        <p>Copy this code and paste it in the app under <b>Connect to remote server → Paste link</b>:</p>
+        <textarea id="code" readonly rows="4"></textarea>
+        <button class="btn copy" type="button" data-copy="code">Copy code</button>
+      </details>
+    </section>
+
+    <p id="error" class="error" hidden>This link is incomplete. Ask for a new link.</p>
   </main>
   <script src="/join.js"></script>
 </body>

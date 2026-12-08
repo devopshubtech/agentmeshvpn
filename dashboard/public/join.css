@@ -13,3 +13,17 @@ details { background: var(--card); border-radius: 12px; padding: 12px 14px; }
 summary { cursor: pointer; font-weight: 600; }
 textarea { width: 100%; font: 12px ui-monospace, monospace; border-radius: 8px; padding: 8px; margin: 8px 0; background: var(--bg); color: var(--fg); }
 .error { color: #dc2626; font-weight: 600; }
+main { max-width: 560px; }
+h2 { margin: 10px 0 0; font-size: 18px; }
+section { display: flex; flex-direction: column; gap: 12px; }
+section[hidden] { display: none; }
+.tabs { display: flex; gap: 6px; background: var(--card); border-radius: 12px; padding: 4px; }
+.tabs button { flex: 1; padding: 10px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; }
+.tabs button[aria-selected="true"] { background: var(--primary); color: #fff; }
+.btn.small { padding: 10px 12px; font-size: 14px; font-weight: 500; margin-top: 8px; }
+.hint { margin: 0; color: var(--muted); font-size: 14px; }
+.run { display: flex; flex-direction: column; gap: 6px; }
+.run[hidden] { display: none; }
+.run p { margin: 0; }
+.link { background: none; border: 0; color: var(--primary); font: inherit; cursor: pointer; padding: 0; text-align: left; }
+#dl-main { display: flex; flex-direction: column; gap: 8px; }

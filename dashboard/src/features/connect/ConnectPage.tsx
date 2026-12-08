@@ -142,37 +142,78 @@ function ApprovalRequests({ canManage }: { canManage: boolean }) {
   );
 }
 
-/** What a laptop user does with a link: download agentmesh-connect and run it once. */
+/** Downloads come from this server (/downloads/) when it hosts them, else from the latest release. */
+function useDownloadBase() {
+  const [base, setBase] = useState(RELEASES + '/');
+  useEffect(() => {
+    let alive = true;
+    fetch('/downloads/agentmesh-connect_windows_amd64.zip', { method: 'HEAD', cache: 'no-store' })
+      .then((r) => {
+        if (alive && r.ok && !(r.headers.get('content-type') ?? '').includes('text/html')) setBase('/downloads/');
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return base;
+}
+
+/** What a laptop user does with a link: open it, then run the one command the page shows. */
 function LaptopSteps({ link, deviceName }: { link: string; deviceName?: string }) {
+  const base = useDownloadBase();
+  const message =
+    `Connect your laptop to ${deviceName ?? 'AgentMesh'}: open this link on the laptop and follow the steps ` +
+    `(Windows, Mac or Linux, no login needed):\n${link}`;
   return (
     <div className="flex w-full flex-col gap-4 text-left text-sm">
-      <div>
-        <div className="font-semibold">1. Download AgentMesh Connect on the laptop</div>
-        <div className="mt-2 flex flex-wrap gap-2">
-          {LAPTOP_DOWNLOADS.map((d) => (
-            <a
-              key={d.file}
-              href={`${RELEASES}/${d.file}`}
-              className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-xs hover:bg-subtle"
-            >
-              <Download className="size-3.5" aria-hidden /> {d.label}
-            </a>
-          ))}
+      <div className="rounded-md border border-primary/40 bg-primary/5 p-3">
+        <div className="font-semibold">Send this link to them</div>
+        <p className="mt-1 text-xs text-muted">
+          They open it on their laptop. The page shows one command for their computer that downloads AgentMesh Connect
+          and connects. They don't need an AgentMesh account.
+        </p>
+        <div className="mt-2 flex items-center gap-2">
+          <Input readOnly value={link} className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
+          <CopyButton text={link} label="Copy link" />
         </div>
-        <p className="mt-1 text-xs text-muted">Unzip it. On Windows keep wintun.dll next to agentmesh-connect.exe.</p>
+        <div className="mt-2">
+          <CopyButton text={message} label="Copy message to send" />
+        </div>
       </div>
-      <div className="flex flex-col gap-2">
-        <div className="font-semibold">2. Run it with this link</div>
-        <CommandLine title="Mac / Linux (Terminal, in the unzipped folder)" command={`sudo ./agentmesh-connect "${link}"`} />
-        <CommandLine
-          title="Windows (PowerShell → Run as administrator, in the unzipped folder)"
-          command={`.\\agentmesh-connect.exe "${link}"`}
-        />
-      </div>
+
+      <details>
+        <summary className="cursor-pointer font-semibold">Or set it up yourself on a laptop</summary>
+        <div className="mt-3 flex flex-col gap-4">
+          <div>
+            <div className="font-medium">1. Download AgentMesh Connect</div>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {LAPTOP_DOWNLOADS.map((d) => (
+                <a
+                  key={d.file}
+                  href={base + d.file}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-xs hover:bg-subtle"
+                >
+                  <Download className="size-3.5" aria-hidden /> {d.label}
+                </a>
+              ))}
+            </div>
+            <p className="mt-1 text-xs text-muted">Unzip it. On Windows keep wintun.dll next to agentmesh-connect.exe.</p>
+          </div>
+          <div className="flex flex-col gap-2">
+            <div className="font-medium">2. Run it with this link</div>
+            <CommandLine title="Mac / Linux (Terminal, in the unzipped folder)" command={`sudo ./agentmesh-connect "${link}"`} />
+            <CommandLine
+              title="Windows (PowerShell → Run as administrator, in the unzipped folder)"
+              command={`.\\agentmesh-connect.exe "${link}"`}
+            />
+          </div>
+        </div>
+      </details>
+
       <p className="text-xs text-muted">
-        The laptop's internet now goes through <span className="font-medium text-fg">{deviceName}</span> and shows its IP
-        address. Press Ctrl+C to disconnect. Next time just run <span className="font-mono">agentmesh-connect</span> again
-        (it remembers the link). The 6-digit code below also works instead of the link.
+        While it runs, the laptop's internet goes through <span className="font-medium text-fg">{deviceName}</span> and
+        shows its IP address. Ctrl+C disconnects. The 6-digit code below also works instead of the link.
       </p>
     </div>
   );
@@ -403,7 +444,7 @@ export function ConnectPage() {
                 </p>
               )}
               <Field label="Name for this link" hint="For your reference, e.g. Family, Office, Bangalore laptops.">
-                {(id) => <Input id={id} value={label} maxLength={100} onChange={(e) => setLabel(e.target.value)} placeholder="Phone link" />}
+                {(id) => <Input id={id} value={label} maxLength={100} onChange={(e) => setLabel(e.target.value)} placeholder={mode === 'laptop' ? 'Laptop link' : 'Phone link'} />}
               </Field>
               <Field label="Valid for">
                 {(id) => <Select id={id} value={expiry} onChange={(e) => setExpiry(e.target.value)} options={EXPIRY} />}

@@ -2,6 +2,7 @@
 infrastructure/docker/.env
 infrastructure/docker/.env.keys
 infrastructure/docker/certs/
+infrastructure/docker/downloads/
 *.pem
 .agent-dev/
 

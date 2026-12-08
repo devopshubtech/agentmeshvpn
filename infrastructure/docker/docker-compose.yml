@@ -123,6 +123,8 @@ services:
     volumes:
       - ./nginx-tls.conf:/etc/nginx/conf.d/tls.conf:ro
       - ./certs:/certs:ro
+      # AgentMesh Connect packages served at /downloads/ (scripts/build-connect-downloads.sh)
+      - ./downloads:/usr/share/nginx/html/downloads:ro
     ports:
       - "127.0.0.1:${AM_DASHBOARD_PORT:-13000}:80"
       # HTTPS for LAN clients (Android control app); all interfaces.
