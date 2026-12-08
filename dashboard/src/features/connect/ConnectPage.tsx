@@ -163,8 +163,8 @@ function useDownloadBase() {
 function LaptopSteps({ link, deviceName }: { link: string; deviceName?: string }) {
   const base = useDownloadBase();
   const message =
-    `Connect your laptop to ${deviceName ?? 'AgentMesh'}: open this link on the laptop and follow the steps ` +
-    `(Windows, Mac or Linux, no login needed):\n${link}`;
+    `Connect your laptop to ${deviceName ?? 'AgentMesh'}: open this link in a web browser (Chrome, Edge or Safari) on the laptop ` +
+    `and follow the steps there. Works on Windows, Mac and Linux, no login needed. Don't paste the link itself into a terminal.\n${link}`;
   return (
     <div className="flex w-full flex-col gap-4 text-left text-sm">
       <div className="rounded-md border border-primary/40 bg-primary/5 p-3">

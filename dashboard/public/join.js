@@ -55,20 +55,36 @@
   ];
   var quoted = '"' + link + '"';
 
-  function render(base) {
-    // macOS and Linux: pick the build with uname, unpack into ~/agentmesh-connect.
+  var SERVER = location.origin + '/downloads/';
+
+  // The commands try GitHub first (fast everywhere), then this server a few
+  // times, resuming a broken download, and only run the program once the
+  // archive is complete. A slow or flaky server uplink then does not leave a
+  // half-downloaded file behind.
+  function commands() {
+    var tries = function (f) {
+      return [RELEASES + f, SERVER + f, SERVER + f, SERVER + f, SERVER + f, SERVER + f];
+    };
+    var unixFile = 'agentmesh-connect_$(uname -s | tr A-Z a-z)_$(uname -m | sed \'s/x86_64/amd64/;s/aarch64/arm64/\').tar.gz';
+    var unixUrls = tries('$F').map(function (u) { return '"' + u + '"'; }).join(' ');
     var unix =
-      'mkdir -p ~/agentmesh-connect && cd ~/agentmesh-connect && curl -fsSL "' + base +
-      'agentmesh-connect_$(uname -s | tr A-Z a-z)_$(uname -m | sed \'s/x86_64/amd64/;s/aarch64/arm64/\').tar.gz" | tar -xz && sudo ./agentmesh-connect ' +
-      quoted;
+      'mkdir -p ~/agentmesh-connect && cd ~/agentmesh-connect && F=' + unixFile + ' && rm -f "$F" && ' +
+      'for u in ' + unixUrls + '; do tar -tzf "$F" >/dev/null 2>&1 && break; curl -fL --http1.1 --connect-timeout 20 -C - -o "$F" "$u" || sleep 2; done; ' +
+      'tar -xzf "$F" && sudo ./agentmesh-connect ' + quoted;
     $('cmd-unix-mac').value = unix;
     $('cmd-unix-linux').value = unix;
+    var winUrls = tries('$f').map(function (u) { return '"' + u + '"'; }).join(',');
     $('cmd-windows').value =
       '$d="$HOME\\agentmesh-connect"; New-Item -ItemType Directory -Force $d | Out-Null; cd $d; ' +
-      '$a = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "amd64" }; ' +
-      '$ProgressPreference = "SilentlyContinue"; Invoke-WebRequest -UseBasicParsing "' + base +
-      'agentmesh-connect_windows_$a.zip" -OutFile ac.zip; Expand-Archive -Force ac.zip .; .\\agentmesh-connect.exe ' + quoted;
+      '$a = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "amd64" }; $f = "agentmesh-connect_windows_$a.zip"; ' +
+      'Remove-Item -Force -ErrorAction SilentlyContinue $f, agentmesh-connect.exe; ' +
+      'foreach ($u in ' + winUrls + ') { if (Test-Path agentmesh-connect.exe) { break }; ' +
+      'curl.exe -fL --http1.1 --connect-timeout 20 -C - -o $f $u; try { Expand-Archive -Force $f . -ErrorAction Stop } catch { Start-Sleep 2 } }; ' +
+      'Get-ChildItem | Unblock-File; .\\agentmesh-connect.exe ' + quoted;
     $('cmd-manual').value = 'sudo ./agentmesh-connect ' + quoted;
+  }
+
+  function renderDownloads(base) {
     var list = $('dl-list');
     list.textContent = '';
     PKGS.forEach(function (p) {
@@ -79,10 +95,11 @@
       list.appendChild(el);
     });
   }
-  render(RELEASES);
+  commands();
+  renderDownloads(RELEASES);
   fetch('/downloads/agentmesh-connect_windows_amd64.zip', { method: 'HEAD', cache: 'no-store' })
     .then(function (r) {
-      if (r.ok && !/text\/html/.test(r.headers.get('content-type') || '')) render(location.origin + '/downloads/');
+      if (r.ok && !/text\/html/.test(r.headers.get('content-type') || '')) renderDownloads(SERVER);
     })
     .catch(function () {});
 
